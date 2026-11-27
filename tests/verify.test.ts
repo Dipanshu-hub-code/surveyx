@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
 import {
   decryptText,
@@ -94,4 +96,36 @@ test("Geospatial zone verification and suspicious pattern detection", () => {
     collectedAt: "2026-11-27T10:10:25Z",
   });
   assert.equal(rapidRes.status, "SUSPICIOUS_PATTERN");
+});
+
+test("Official Survey of India boundary GeoJSON includes J&K and Ladakh", () => {
+  const geoPath = path.resolve(process.cwd(), "public/geo/india-official-boundary.geojson");
+  const geo = JSON.parse(fs.readFileSync(geoPath, "utf8")) as {
+    type: string;
+    features: Array<{ geometry: { coordinates: unknown } }>;
+  };
+  assert.equal(geo.type, "FeatureCollection");
+  assert.ok(geo.features.length >= 1);
+
+  let minLat = 90;
+  let maxLat = -90;
+  let minLng = 180;
+  let maxLng = -180;
+  function walk(node: unknown) {
+    if (Array.isArray(node) && typeof node[0] === "number" && typeof node[1] === "number") {
+      if (node[1] < minLat) minLat = node[1];
+      if (node[1] > maxLat) maxLat = node[1];
+      if (node[0] < minLng) minLng = node[0];
+      if (node[0] > maxLng) maxLng = node[0];
+    } else if (Array.isArray(node)) {
+      node.forEach(walk);
+    }
+  }
+  geo.features.forEach((f) => walk(f.geometry.coordinates));
+
+  // Verify full India extent including J&K (up to ~37.07°N) and Arunachal Pradesh (~97.4°E)
+  assert.ok(maxLat > 36.8, `Expected maxLat > 36.8 for J&K/Gilgit-Baltistan, got ${maxLat}`);
+  assert.ok(minLat < 7.0, `Expected minLat < 7.0, got ${minLat}`);
+  assert.ok(minLng < 68.5, `Expected minLng < 68.5, got ${minLng}`);
+  assert.ok(maxLng > 97.0, `Expected maxLng > 97.0, got ${maxLng}`);
 });

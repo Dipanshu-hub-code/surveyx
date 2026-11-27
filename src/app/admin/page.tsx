@@ -242,7 +242,7 @@ export default function AdminDashboardPage() {
     doc.text("Punjab Civic & Election Research Portal — Filtered Survey Report", 14, 15);
     doc.setFontSize(9);
     doc.text(
-      "SAMPLE DEMO DATA ONLY — Independent Research Platform. Not official election predictions or results.",
+      "SAMPLE DEMO DATA ONLY — Independent Research Platform. Official Boundary Reference: Survey of India (incl. J&K & Ladakh).",
       14,
       21
     );
