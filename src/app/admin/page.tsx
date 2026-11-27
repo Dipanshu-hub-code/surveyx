@@ -155,7 +155,7 @@ export default function AdminDashboardPage() {
   const [newUserEmail, setNewUserEmail] = useState("");
   const [newUserName, setNewUserName] = useState("");
   const [newUserCode, setNewUserCode] = useState("");
-  const [newUserPass, setNewUserPass] = useState("Field@Punjab2026!");
+  const [newUserPass, setNewUserPass] = useState("");
   const [actionMsg, setActionMsg] = useState("");
 
   const queryString = new URLSearchParams({
@@ -420,49 +420,56 @@ export default function AdminDashboardPage() {
           </div>
         </div>
 
-        {/* Filter Bar */}
-        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-          <select
-            value={districtFilter}
-            onChange={(e) => setDistrictFilter(e.target.value)}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium"
-          >
-            <option value="">All Punjab Districts</option>
-            {manageData?.districts.map((d) => (
-              <option key={String(d.id)} value={String(d.id)}>
-                {String(d.name_en)}
-              </option>
-            ))}
-          </select>
-          <select
-            value={constituencyFilter}
-            onChange={(e) => setConstituencyFilter(e.target.value)}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium"
-          >
-            <option value="">All Constituencies</option>
-            {manageData?.constituencies.map((c) => (
-              <option key={String(c.id)} value={String(c.id)}>
-                AC-{String(c.ac_number)} {String(c.name_en)}
-              </option>
-            ))}
-          </select>
-          <select
-            value={verificationFilter}
-            onChange={(e) => setVerificationFilter(e.target.value)}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium"
-          >
-            <option value="">All Verification Statuses</option>
-            <option value="VERIFIED">VERIFIED</option>
-            <option value="OUTSIDE_ZONE">OUTSIDE_ZONE</option>
-            <option value="LOW_ACCURACY">LOW_ACCURACY</option>
-            <option value="SUSPICIOUS_PATTERN">SUSPICIOUS_PATTERN</option>
-          </select>
-          {actionMsg && (
-            <span className="ml-auto rounded-lg bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-900">
-              {actionMsg}
-            </span>
-          )}
-        </div>
+        {/* Filter Bar (shown on Analytics & Survey Records tabs) */}
+        {(tab === "analytics" || tab === "records") && (
+          <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+            <select
+              value={districtFilter}
+              onChange={(e) => setDistrictFilter(e.target.value)}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium"
+            >
+              <option value="">All Punjab Districts</option>
+              {manageData?.districts.map((d) => (
+                <option key={String(d.id)} value={String(d.id)}>
+                  {String(d.name_en)}
+                </option>
+              ))}
+            </select>
+            <select
+              value={constituencyFilter}
+              onChange={(e) => setConstituencyFilter(e.target.value)}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium"
+            >
+              <option value="">All Constituencies</option>
+              {manageData?.constituencies.map((c) => (
+                <option key={String(c.id)} value={String(c.id)}>
+                  AC-{String(c.ac_number)} {String(c.name_en)}
+                </option>
+              ))}
+            </select>
+            <select
+              value={verificationFilter}
+              onChange={(e) => setVerificationFilter(e.target.value)}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium"
+            >
+              <option value="">All Verification Statuses</option>
+              <option value="VERIFIED">VERIFIED</option>
+              <option value="OUTSIDE_ZONE">OUTSIDE_ZONE</option>
+              <option value="LOW_ACCURACY">LOW_ACCURACY</option>
+              <option value="SUSPICIOUS_PATTERN">SUSPICIOUS_PATTERN</option>
+            </select>
+            {actionMsg && (
+              <span className="ml-auto rounded-lg bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-900">
+                {actionMsg}
+              </span>
+            )}
+          </div>
+        )}
+        {tab !== "analytics" && tab !== "records" && actionMsg && (
+          <div className="rounded-xl bg-blue-50 px-4 py-2 text-xs font-semibold text-blue-900">
+            {actionMsg}
+          </div>
+        )}
 
         {/* TAB 1: Analytics */}
         {tab === "analytics" && analytics && (
@@ -801,7 +808,30 @@ export default function AdminDashboardPage() {
               <h3 className="text-sm font-bold text-slate-900">
                 Active Campaigns, Areas & Authorized Accounts
               </h3>
-              <div className="mt-3 grid gap-4 md:grid-cols-2">
+              <div className="mt-3 space-y-2">
+                <div className="text-xs font-semibold uppercase text-slate-500">
+                  Campaigns ({manageData.campaigns.length})
+                </div>
+                <div className="grid gap-2 md:grid-cols-2">
+                  {manageData.campaigns.map((c) => (
+                    <div
+                      key={String(c.id)}
+                      className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs"
+                    >
+                      <div>
+                        <div className="font-semibold text-slate-900">{String(c.title_en)}</div>
+                        <div className="text-slate-500">
+                          {String(c.code)} • {String(c.start_date)} to {String(c.end_date)}
+                        </div>
+                      </div>
+                      <span className="rounded bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-800">
+                        {String(c.status)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="mt-4 grid gap-4 md:grid-cols-2">
                 <div className="space-y-2">
                   <div className="text-xs font-semibold uppercase text-slate-500">
                     Survey Areas ({manageData.areas.length})
@@ -863,7 +893,11 @@ export default function AdminDashboardPage() {
                   {auditLogs.map((l) => (
                     <tr key={String(l.id)}>
                       <td className="py-2 pr-3 text-slate-500">
-                        {new Date(String(l.created_at)).toLocaleString()}
+                        {(() => {
+                          const raw = String(l.created_at);
+                          const iso = raw.includes("T") ? raw : raw.replace(" ", "T") + "Z";
+                          return new Date(iso).toLocaleString();
+                        })()}
                       </td>
                       <td className="py-2 pr-3 font-medium">
                         {String(l.actor_name || "Anonymous")} ({String(l.actor_role || "NONE")})

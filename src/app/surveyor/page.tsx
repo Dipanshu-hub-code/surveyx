@@ -122,7 +122,11 @@ export default function SurveyorPage() {
     }
     const meData = await meRes.json();
     setUser(meData.user);
-    setFieldworkActive(meData.user.workStatus === "ACTIVE");
+    const isActive = meData.user.workStatus === "ACTIVE";
+    setFieldworkActive(isActive);
+    if (isActive) {
+      setFieldworkConsent(true);
+    }
 
     const wsRes = await fetch("/api/surveyor/workspace");
     if (wsRes.ok) {
@@ -318,6 +322,8 @@ export default function SurveyorPage() {
   function resetForm() {
     setSurveyUid(`PB-2026-${Math.floor(10000 + Math.random() * 89999)}`);
     setFeedback("");
+    setPreviousParty("");
+    setLocalIssues(["Employment"]);
     setRespondentConsent(false);
   }
 

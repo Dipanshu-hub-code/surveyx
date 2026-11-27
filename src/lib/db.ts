@@ -498,8 +498,8 @@ export function writeAuditLog(params: {
 }) {
   const db = getDb();
   db.prepare(`
-    INSERT INTO audit_logs (actor_id, actor_role, action, target_type, target_id, details_json, ip_address)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO audit_logs (actor_id, actor_role, action, target_type, target_id, details_json, ip_address, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     params.actorId,
     params.actorRole,
@@ -507,6 +507,7 @@ export function writeAuditLog(params: {
     params.targetType || null,
     params.targetId || null,
     JSON.stringify(params.details || {}),
-    params.ipAddress || "127.0.0.1"
+    params.ipAddress || "127.0.0.1",
+    new Date().toISOString()
   );
 }

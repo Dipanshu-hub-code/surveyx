@@ -99,7 +99,7 @@ test("Geospatial zone verification and suspicious pattern detection", () => {
 });
 
 test("Official Survey of India boundary GeoJSON includes J&K and Ladakh", () => {
-  const geoPath = path.resolve(process.cwd(), "public/geo/india-official-boundary.geojson");
+  const geoPath = path.resolve(process.cwd(), "src/lib/geo-india-boundary.json");
   const geo = JSON.parse(fs.readFileSync(geoPath, "utf8")) as {
     type: string;
     features: Array<{ geometry: { coordinates: unknown } }>;

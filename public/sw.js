@@ -1,5 +1,5 @@
-const CACHE_NAME = "pb-survey-shell-v2";
-const SHELL_URLS = ["/surveyor", "/login", "/privacy", "/manifest.json", "/geo/india-official-boundary.geojson", "/geo/india-states.geojson"];
+const CACHE_NAME = "pb-survey-shell-v3";
+const SHELL_URLS = ["/surveyor", "/login", "/privacy", "/manifest.json"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

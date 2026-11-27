@@ -52,39 +52,6 @@ interface LiveSurveyMapProps {
   heightClass?: string;
 }
 
-type GeoJsonCollection = {
-  type: "FeatureCollection";
-  features: Array<{
-    type: "Feature";
-    properties?: { name?: string };
-    geometry: {
-      type: "Polygon" | "MultiPolygon";
-      coordinates: number[][][] | number[][][][];
-    };
-  }>;
-};
-
-let indiaBoundaryPromise: Promise<GeoJsonCollection | null> | null = null;
-let indiaStatesPromise: Promise<GeoJsonCollection | null> | null = null;
-
-function loadOfficialIndiaBoundary(): Promise<GeoJsonCollection | null> {
-  if (!indiaBoundaryPromise) {
-    indiaBoundaryPromise = fetch("/geo/india-official-boundary.geojson")
-      .then((res) => (res.ok ? (res.json() as Promise<GeoJsonCollection>) : null))
-      .catch(() => null);
-  }
-  return indiaBoundaryPromise;
-}
-
-function loadIndiaStates(): Promise<GeoJsonCollection | null> {
-  if (!indiaStatesPromise) {
-    indiaStatesPromise = fetch("/geo/india-states.geojson")
-      .then((res) => (res.ok ? (res.json() as Promise<GeoJsonCollection>) : null))
-      .catch(() => null);
-  }
-  return indiaStatesPromise;
-}
-
 export function LiveSurveyMap({
   mode,
   areas,
@@ -101,11 +68,19 @@ export function LiveSurveyMap({
   const vectorLayerRef = useRef<LType.LayerGroup | null>(null);
   const dataLayerRef = useRef<LType.LayerGroup | null>(null);
   const boundsRef = useRef<[number, number][]>([]);
+  const activeViewRef = useRef<"zone" | "punjab" | "jk" | "india">("zone");
   const [activeView, setActiveView] = useState<"zone" | "punjab" | "jk" | "india">("zone");
   const [zoomLevel, setZoomLevel] = useState<number>(mode === "surveyor" ? 13 : 8);
 
   useEffect(() => {
     let cancelled = false;
+
+    const syncZoomVisibility = (map: LType.Map) => {
+      const z = map.getZoom();
+      setZoomLevel(z);
+      if (satLayerRef.current) satLayerRef.current.setOpacity(z < 11 ? 1 : 0);
+      if (streetLayerRef.current) streetLayerRef.current.setOpacity(z >= 11 ? 1 : 0);
+    };
 
     async function init() {
       if (!containerRef.current || mapRef.current || initializingRef.current) return;
@@ -125,9 +100,14 @@ export function LiveSurveyMap({
           center: initialCenter,
           zoom: initialZoom,
           minZoom: 4,
+          maxBounds: [
+            [-5, 50],
+            [42, 110],
+          ],
+          maxBoundsViscosity: 0.7,
         });
 
-        // Satellite terrain base for zoom <= 10 (has zero disputed political border lines)
+        // Satellite terrain base for zoom <= 10 (no disputed political border lines)
         const satLayer = L.tileLayer(
           "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
           {
@@ -155,59 +135,56 @@ export function LiveSurveyMap({
         dataLayerRef.current = L.layerGroup().addTo(map);
         mapRef.current = map;
 
-        const syncZoomVisibility = () => {
-          const z = map.getZoom();
-          setZoomLevel(z);
-          if (satLayerRef.current) satLayerRef.current.setOpacity(z < 11 ? 1 : 0);
-          if (streetLayerRef.current) streetLayerRef.current.setOpacity(z >= 11 ? 1 : 0);
-        };
-        map.on("zoomend", syncZoomVisibility);
+        map.on("zoomend", () => syncZoomVisibility(map));
 
-        // Load Official Survey of India outer boundary & Indian States vector layers
-        const [indiaGeo, statesGeo] = await Promise.all([
-          loadOfficialIndiaBoundary(),
-          loadIndiaStates(),
+        // Load bundled Official Survey of India boundary & Indian States vector layers
+        const [indiaMod, statesMod] = await Promise.all([
+          import("@/lib/geo-india-boundary.json"),
+          import("@/lib/geo-india-states.json"),
         ]);
 
         if (!cancelled && vectorLayerRef.current && mapRef.current) {
-          if (statesGeo) {
-            L.geoJSON(statesGeo as unknown as GeoJSON.GeoJsonObject, {
-              style: (feature) => {
-                const name = String(feature?.properties?.name || "");
-                const isPunjab = name === "Punjab";
-                const isJK = name.includes("Jammu") || name.includes("Ladakh");
-                return {
-                  color: "#f8fafc",
-                  weight: 1.2,
-                  opacity: 0.85,
-                  fillColor: isPunjab ? "#3b82f6" : isJK ? "#60a5fa" : "#93c5fd",
-                  fillOpacity: isPunjab ? 0.22 : isJK ? 0.16 : 0.08,
-                };
-              },
-              onEachFeature: (feature, layer) => {
-                const name = feature?.properties?.name;
-                if (name) {
-                  layer.bindTooltip(String(name), { sticky: true, direction: "center" });
-                }
-              },
-            }).addTo(vectorLayerRef.current);
-          }
+          const statesGeo = statesMod.default as unknown as GeoJSON.GeoJsonObject;
+          const indiaGeo = indiaMod.default as unknown as GeoJSON.GeoJsonObject;
 
-          if (indiaGeo) {
-            L.geoJSON(indiaGeo as unknown as GeoJSON.GeoJsonObject, {
-              interactive: false,
-              style: {
-                color: "#facc15",
-                weight: 2.5,
-                opacity: 1,
-                fillColor: "transparent",
-                fillOpacity: 0,
-              },
-            }).addTo(vectorLayerRef.current);
-          }
+          L.geoJSON(statesGeo, {
+            style: (feature) => {
+              const name = String(feature?.properties?.name || "");
+              const isPunjab = name === "Punjab";
+              const isJK = name.includes("Jammu") || name.includes("Ladakh");
+              return {
+                color: "#f8fafc",
+                weight: 1.2,
+                opacity: 0.85,
+                fillColor: isPunjab ? "#3b82f6" : isJK ? "#60a5fa" : "#93c5fd",
+                fillOpacity: isPunjab ? 0.22 : isJK ? 0.16 : 0.08,
+              };
+            },
+            onEachFeature: (feature, layer) => {
+              const name = feature?.properties?.name;
+              if (name) {
+                layer.bindTooltip(String(name), { sticky: true, direction: "center" });
+              }
+            },
+          }).addTo(vectorLayerRef.current);
+
+          L.geoJSON(indiaGeo, {
+            interactive: false,
+            style: {
+              color: "#facc15",
+              weight: 2.5,
+              opacity: 1,
+              fillColor: "transparent",
+              fillOpacity: 0,
+            },
+          }).addTo(vectorLayerRef.current);
         }
 
         renderDataLayers(L);
+        setTimeout(() => {
+          mapRef.current?.invalidateSize();
+          if (mapRef.current) syncZoomVisibility(mapRef.current);
+        }, 80);
       } finally {
         initializingRef.current = false;
       }
@@ -318,8 +295,9 @@ export function LiveSurveyMap({
       }
 
       boundsRef.current = boundsPoints;
-      if (activeView === "zone" && boundsPoints.length > 0) {
+      if (activeViewRef.current === "zone" && boundsPoints.length > 0) {
         map.fitBounds(boundsPoints, { padding: [24, 24], maxZoom: 14 });
+        syncZoomVisibility(map);
       }
     }
 
@@ -332,7 +310,7 @@ export function LiveSurveyMap({
     return () => {
       cancelled = true;
     };
-  }, [mode, areas, surveyors, surveyPoints, selfLocation, activeView]);
+  }, [mode, areas, surveyors, surveyPoints, selfLocation]);
 
   useEffect(() => {
     return () => {
@@ -345,6 +323,7 @@ export function LiveSurveyMap({
   }, []);
 
   function jumpToView(view: "zone" | "punjab" | "jk" | "india") {
+    activeViewRef.current = view;
     setActiveView(view);
     const map = mapRef.current;
     if (!map) return;
@@ -358,16 +337,26 @@ export function LiveSurveyMap({
     } else if (view === "india") {
       map.setView([22.8, 82.8], 4);
     }
+
+    setTimeout(() => {
+      const m = mapRef.current;
+      if (!m) return;
+      m.invalidateSize();
+      const z = m.getZoom();
+      setZoomLevel(z);
+      if (satLayerRef.current) satLayerRef.current.setOpacity(z < 11 ? 1 : 0);
+      if (streetLayerRef.current) streetLayerRef.current.setOpacity(z >= 11 ? 1 : 0);
+    }, 100);
   }
 
   return (
     <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2">
-        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-blue-950">
-          <Globe2 className="h-3.5 w-3.5 text-blue-800" />
-          Official India Map (Survey of India) •{" "}
-          <span className="font-normal text-slate-500">
-            {zoomLevel >= 11 ? "Local Street Navigation" : "Official India Boundary & States"}
+        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-blue-950 whitespace-nowrap">
+          <Globe2 className="h-3.5 w-3.5 shrink-0 text-blue-800" />
+          <span>Official India Map (Survey of India)</span>
+          <span className="hidden sm:inline font-normal text-slate-500">
+            • {zoomLevel >= 11 ? "Local Street Navigation" : "Official India Boundary & States"}
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-1">
@@ -400,7 +389,7 @@ export function LiveSurveyMap({
 
       <div ref={containerRef} className={`w-full ${heightClass}`} />
 
-      <div className="flex flex-wrap items-center gap-4 border-t border-slate-200 bg-white px-4 py-2 text-xs text-slate-600">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-slate-200 bg-white px-4 py-2 text-[11px] text-slate-600">
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-sm border-2 border-yellow-400 bg-blue-100" />
           Official India Boundary (incl. J&amp;K &amp; Ladakh)
