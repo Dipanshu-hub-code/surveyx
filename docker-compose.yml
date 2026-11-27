@@ -1,0 +1,31 @@
+services:
+  postgres:
+    image: postgis/postgis:16-3.4
+    container_name: punjab_survey_postgis
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: punjab_survey_db
+      POSTGRES_USER: survey_app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_in_production}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/postgis-schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+
+  web:
+    build: .
+    container_name: punjab_survey_web
+    restart: unless-stopped
+    depends_on:
+      - postgres
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://survey_app:${POSTGRES_PASSWORD:-change_me_in_production}@postgres:5432/punjab_survey_db
+      AUTH_SECRET: ${AUTH_SECRET}
+      DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY}
+
+volumes:
+  pgdata:

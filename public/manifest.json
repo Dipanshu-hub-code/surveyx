@@ -1,0 +1,10 @@
+{
+  "name": "Punjab Civic & Election Research Portal",
+  "short_name": "Punjab Survey",
+  "description": "Authorized mobile-first fieldwork & voter-opinion research platform for Punjab.",
+  "start_url": "/surveyor",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#1e3a8a",
+  "orientation": "portrait-primary"
+}

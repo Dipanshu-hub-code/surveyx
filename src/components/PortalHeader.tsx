@@ -1,0 +1,96 @@
+"use client";
+
+import Link from "next/link";
+import { ShieldCheck, LogOut, Globe, FileText } from "lucide-react";
+import { Lang, LANG_LABELS, t } from "@/lib/i18n";
+
+interface PortalHeaderProps {
+  lang: Lang;
+  onLangChange: (lang: Lang) => void;
+  user?: {
+    fullName: string;
+    role: string;
+    employeeCode: string;
+  } | null;
+  onLogout?: () => void;
+}
+
+export function PortalHeader({
+  lang,
+  onLangChange,
+  user,
+  onLogout,
+}: PortalHeaderProps) {
+  return (
+    <header className="sticky top-0 z-30 border-b border-slate-200 bg-white shadow-xs">
+      <div className="bg-amber-50 border-b border-amber-200 px-3 py-1.5 text-center text-[11px] font-medium text-amber-900">
+        {t(lang, "demoBanner")}
+      </div>
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-900 text-white shadow-xs">
+            <ShieldCheck className="h-5 w-5" />
+          </div>
+          <div>
+            <Link
+              href={user?.role === "SURVEYOR" ? "/surveyor" : user ? "/admin" : "/"}
+              className="text-sm font-bold tracking-tight text-slate-900 sm:text-base"
+            >
+              {t(lang, "appTitle")}
+            </Link>
+            <p className="text-xs text-slate-500">{t(lang, "appSubtitle")}</p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1">
+            <Globe className="ml-1.5 h-3.5 w-3.5 text-slate-500" />
+            {(["en", "pa", "hi"] as Lang[]).map((code) => (
+              <button
+                key={code}
+                type="button"
+                onClick={() => onLangChange(code)}
+                className={`rounded-md px-2 py-1 text-xs font-medium transition ${
+                  lang === code
+                    ? "bg-blue-900 text-white shadow-xs"
+                    : "text-slate-600 hover:bg-slate-200"
+                }`}
+              >
+                {LANG_LABELS[code]}
+              </button>
+            ))}
+          </div>
+
+          <Link
+            href="/privacy"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+          >
+            <FileText className="h-3.5 w-3.5 text-blue-800" />
+            <span className="hidden sm:inline">{t(lang, "privacyLink")}</span>
+          </Link>
+
+          {user && (
+            <div className="flex items-center gap-2 border-l border-slate-200 pl-2">
+              <div className="hidden text-right sm:block">
+                <div className="text-xs font-semibold text-slate-900">{user.fullName}</div>
+                <div className="text-[11px] text-slate-500">
+                  {user.employeeCode} • {user.role}
+                </div>
+              </div>
+              {onLogout && (
+                <button
+                  type="button"
+                  onClick={onLogout}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">{t(lang, "logout")}</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </header>
+  );
+}

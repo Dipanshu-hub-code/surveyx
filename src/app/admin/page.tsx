@@ -1,0 +1,932 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  AlertTriangle,
+  BarChart3,
+  CheckCircle2,
+  Database,
+  Download,
+  FileSpreadsheet,
+  FileText,
+  History,
+  Map as MapIcon,
+  Settings,
+  ShieldCheck,
+  Trash2,
+  Users,
+} from "lucide-react";
+import {
+  LiveSurveyMap,
+  MapAreaPolygon,
+  MapSurveyorMarker,
+  MapSurveyPoint,
+} from "@/components/LiveSurveyMap";
+import { PortalHeader } from "@/components/PortalHeader";
+import { Lang, t } from "@/lib/i18n";
+
+interface ChartItem {
+  label: string;
+  count: number;
+}
+
+interface AnalyticsData {
+  summary: {
+    totalSurveys: number;
+    verifiedSurveys: number;
+    flaggedSurveys: number;
+    undecidedVoters: number;
+    undecidedPct: number;
+  };
+  charts: {
+    byDistrict: ChartItem[];
+    byConstituency: ChartItem[];
+    byAge: ChartItem[];
+    byGender: ChartItem[];
+    byParty: ChartItem[];
+    byVerification: ChartItem[];
+    byIssue: ChartItem[];
+  };
+  surveyorProductivity: Array<{
+    id: string;
+    code: string;
+    name: string;
+    workStatus: string;
+    totalSurveys: number;
+    verifiedSurveys: number;
+    flaggedSurveys: number;
+  }>;
+}
+
+function HorizontalBarChart({
+  title,
+  subtitle,
+  items,
+  barColor = "bg-blue-800",
+}: {
+  title: string;
+  subtitle?: string;
+  items: ChartItem[];
+  barColor?: string;
+}) {
+  const max = Math.max(1, ...items.map((i) => i.count));
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+      <h3 className="text-sm font-bold text-slate-900">{title}</h3>
+      {subtitle && <p className="mt-0.5 text-[11px] text-slate-500">{subtitle}</p>}
+      <div className="mt-4 space-y-2.5">
+        {items.length === 0 ? (
+          <p className="text-xs text-slate-400">No data for current filter.</p>
+        ) : (
+          items.map((item) => (
+            <div key={item.label} className="space-y-1">
+              <div className="flex items-center justify-between text-xs">
+                <span className="truncate font-medium text-slate-700">{item.label}</span>
+                <span className="font-semibold text-slate-900">{item.count}</span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                <div
+                  className={`h-full rounded-full ${barColor}`}
+                  style={{ width: `${Math.round((item.count / max) * 100)}%` }}
+                />
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default function AdminDashboardPage() {
+  const router = useRouter();
+  const [lang, setLang] = useState<Lang>("en");
+  const [tab, setTab] = useState<
+    "analytics" | "map" | "records" | "manage" | "audit" | "retention"
+  >("analytics");
+
+  const [user, setUser] = useState<{
+    id: string;
+    fullName: string;
+    role: string;
+    employeeCode: string;
+  } | null>(null);
+
+  // Filters
+  const [districtFilter, setDistrictFilter] = useState("");
+  const [constituencyFilter, setConstituencyFilter] = useState("");
+  const [verificationFilter, setVerificationFilter] = useState("");
+
+  // Data states
+  const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
+  const [mapData, setMapData] = useState<{
+    surveyors: MapSurveyorMarker[];
+    areas: MapAreaPolygon[];
+    surveyPoints: MapSurveyPoint[];
+  } | null>(null);
+  const [records, setRecords] = useState<Array<Record<string, unknown>>>([]);
+  const [manageData, setManageData] = useState<{
+    campaigns: Array<Record<string, unknown>>;
+    districts: Array<Record<string, unknown>>;
+    constituencies: Array<Record<string, unknown>>;
+    areas: Array<Record<string, unknown>>;
+    users: Array<Record<string, unknown>>;
+    assignments: Array<Record<string, unknown>>;
+  } | null>(null);
+  const [auditLogs, setAuditLogs] = useState<Array<Record<string, unknown>>>([]);
+  const [retention, setRetention] = useState<{
+    policy: {
+      gps_retention_days: number;
+      survey_retention_days: number;
+      auto_anonymize_enabled: number;
+      last_purge_at: string | null;
+    };
+    stats: {
+      totalSurveys: number;
+      surveysWithPreciseGps: number;
+      anonymizedSurveys: number;
+    };
+  } | null>(null);
+
+  // Management form states
+  const [newCampaignTitle, setNewCampaignTitle] = useState("");
+  const [newCampaignCode, setNewCampaignCode] = useState("");
+  const [newUserEmail, setNewUserEmail] = useState("");
+  const [newUserName, setNewUserName] = useState("");
+  const [newUserCode, setNewUserCode] = useState("");
+  const [newUserPass, setNewUserPass] = useState("Field@Punjab2026!");
+  const [actionMsg, setActionMsg] = useState("");
+
+  const queryString = new URLSearchParams({
+    ...(districtFilter ? { districtId: districtFilter } : {}),
+    ...(constituencyFilter ? { constituencyId: constituencyFilter } : {}),
+    ...(verificationFilter ? { verificationStatus: verificationFilter } : {}),
+  }).toString();
+
+  const loadAll = useCallback(async () => {
+    const meRes = await fetch("/api/auth/me");
+    if (!meRes.ok) {
+      router.push("/login");
+      return;
+    }
+    const me = await meRes.json();
+    if (me.user.role === "SURVEYOR") {
+      router.push("/surveyor");
+      return;
+    }
+    setUser(me.user);
+
+    const [anRes, mapRes, recRes, mgRes, audRes, retRes] = await Promise.all([
+      fetch(`/api/admin/analytics?${queryString}`),
+      fetch("/api/admin/live-map"),
+      fetch(`/api/surveys?${queryString}`),
+      fetch("/api/admin/manage"),
+      fetch("/api/admin/audit-logs"),
+      fetch("/api/admin/retention"),
+    ]);
+
+    if (anRes.ok) setAnalytics(await anRes.json());
+    if (mapRes.ok) setMapData(await mapRes.json());
+    if (recRes.ok) setRecords((await recRes.json()).records || []);
+    if (mgRes.ok) setManageData(await mgRes.json());
+    if (audRes.ok) setAuditLogs((await audRes.json()).logs || []);
+    if (retRes.ok) setRetention(await retRes.json());
+  }, [queryString, router]);
+
+  useEffect(() => {
+    loadAll();
+  }, [loadAll]);
+
+  async function handleExportExcel() {
+    const XLSX = await import("xlsx");
+    const rows = records.map((r) => ({
+      "Survey ID": r.surveyUid,
+      "Collected At": r.collectedAt,
+      District: r.districtName,
+      Constituency: r.constituencyName,
+      Area: r.areaName,
+      "Village/Ward": r.villageOrWard,
+      "Age Range": r.ageRange,
+      Gender: r.gender,
+      Occupation: r.occupation,
+      "Voting Likelihood": r.votingLikelihood,
+      "Preferred Party (Demo)": r.preferredParty,
+      "Verification Status": r.verificationStatus,
+      "Distance Outside Zone (m)": r.distanceToZoneMeters,
+    }));
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Punjab Survey Demo");
+    XLSX.writeFile(wb, `punjab-survey-export-${new Date().toISOString().slice(0, 10)}.xlsx`);
+
+    await fetch("/api/admin/export", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        format: "XLSX",
+        districtId: districtFilter,
+        constituencyId: constituencyFilter,
+        verificationStatus: verificationFilter,
+        recordCount: rows.length,
+      }),
+    });
+    loadAll();
+  }
+
+  async function handleExportPdf() {
+    const { jsPDF } = await import("jspdf");
+    const autoTable = (await import("jspdf-autotable")).default;
+    const doc = new jsPDF({ orientation: "landscape" });
+    doc.setFontSize(13);
+    doc.text("Punjab Civic & Election Research Portal — Filtered Survey Report", 14, 15);
+    doc.setFontSize(9);
+    doc.text(
+      "SAMPLE DEMO DATA ONLY — Independent Research Platform. Not official election predictions or results.",
+      14,
+      21
+    );
+
+    autoTable(doc, {
+      startY: 26,
+      head: [
+        [
+          "Survey ID",
+          "District",
+          "Constituency",
+          "Age",
+          "Gender",
+          "Party (Demo)",
+          "Verification",
+          "Dist (m)",
+        ],
+      ],
+      body: records.slice(0, 100).map((r) => [
+        String(r.surveyUid),
+        String(r.districtName),
+        String(r.constituencyName),
+        String(r.ageRange),
+        String(r.gender),
+        String(r.preferredParty),
+        String(r.verificationStatus),
+        String(r.distanceToZoneMeters ?? 0),
+      ]),
+    });
+
+    doc.save(`punjab-survey-report-${new Date().toISOString().slice(0, 10)}.pdf`);
+    await fetch("/api/admin/export", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ format: "PDF", recordCount: records.length }),
+    });
+    loadAll();
+  }
+
+  async function handleRecordAction(id: string, action: "VERIFY" | "FLAG" | "ANONYMIZE" | "DELETE") {
+    setActionMsg("");
+    const res = await fetch(`/api/surveys/${id}`, {
+      method: action === "DELETE" ? "DELETE" : "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: action === "DELETE" ? undefined : JSON.stringify({ action }),
+    });
+    if (res.ok) {
+      setActionMsg(`Record updated (${action}).`);
+      loadAll();
+    }
+  }
+
+  async function handleCreateCampaign(e: React.FormEvent) {
+    e.preventDefault();
+    const res = await fetch("/api/admin/manage", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        type: "campaign",
+        code: newCampaignCode,
+        titleEn: newCampaignTitle,
+        description: "Authorized Punjab civic research campaign",
+        startDate: new Date().toISOString().slice(0, 10),
+        endDate: "2026-12-31",
+      }),
+    });
+    const data = await res.json();
+    setActionMsg(res.ok ? "Campaign created." : data.error);
+    if (res.ok) {
+      setNewCampaignCode("");
+      setNewCampaignTitle("");
+      loadAll();
+    }
+  }
+
+  async function handleCreateSurveyor(e: React.FormEvent) {
+    e.preventDefault();
+    const res = await fetch("/api/admin/manage", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        type: "user",
+        employeeCode: newUserCode,
+        email: newUserEmail,
+        fullName: newUserName,
+        role: "SURVEYOR",
+        password: newUserPass,
+      }),
+    });
+    const data = await res.json();
+    setActionMsg(res.ok ? "Surveyor account created." : data.error);
+    if (res.ok) {
+      setNewUserCode("");
+      setNewUserEmail("");
+      setNewUserName("");
+      loadAll();
+    }
+  }
+
+  async function handlePurgeExpiredGps() {
+    const res = await fetch("/api/admin/retention", { method: "POST" });
+    const data = await res.json();
+    if (res.ok) {
+      setActionMsg(
+        `Purged ${data.purgedSurveyGps} expired survey GPS records and ${data.purgedLocationPings} location pings.`
+      );
+      loadAll();
+    }
+  }
+
+  async function handleLogout() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.push("/login");
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50 pb-16">
+      <PortalHeader lang={lang} onLangChange={setLang} user={user} onLogout={handleLogout} />
+
+      <main className="mx-auto max-w-7xl px-4 py-6 space-y-5">
+        {/* Top Navigation Tabs + Exports */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-2 shadow-xs">
+          <div className="flex flex-wrap gap-1">
+            {[
+              { id: "analytics", label: t(lang, "overview"), icon: BarChart3 },
+              { id: "map", label: t(lang, "liveMap"), icon: MapIcon },
+              { id: "records", label: t(lang, "records"), icon: Database },
+              { id: "manage", label: t(lang, "management"), icon: Users },
+              { id: "audit", label: t(lang, "auditLogs"), icon: History },
+              { id: "retention", label: t(lang, "privacySettings"), icon: Settings },
+            ].map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setTab(item.id as typeof tab)}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
+                    tab === item.id
+                      ? "bg-blue-900 text-white shadow-xs"
+                      : "text-slate-700 hover:bg-slate-100"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 pr-1">
+            <a
+              href={`/api/admin/export?${queryString}`}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100"
+            >
+              <Download className="h-3.5 w-3.5" />
+              {t(lang, "exportCsv")}
+            </a>
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5" />
+              {t(lang, "exportExcel")}
+            </button>
+            <button
+              type="button"
+              onClick={handleExportPdf}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-900 hover:bg-rose-100"
+            >
+              <FileText className="h-3.5 w-3.5" />
+              {t(lang, "exportPdf")}
+            </button>
+          </div>
+        </div>
+
+        {/* Filter Bar */}
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+          <select
+            value={districtFilter}
+            onChange={(e) => setDistrictFilter(e.target.value)}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium"
+          >
+            <option value="">All Punjab Districts</option>
+            {manageData?.districts.map((d) => (
+              <option key={String(d.id)} value={String(d.id)}>
+                {String(d.name_en)}
+              </option>
+            ))}
+          </select>
+          <select
+            value={constituencyFilter}
+            onChange={(e) => setConstituencyFilter(e.target.value)}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium"
+          >
+            <option value="">All Constituencies</option>
+            {manageData?.constituencies.map((c) => (
+              <option key={String(c.id)} value={String(c.id)}>
+                AC-{String(c.ac_number)} {String(c.name_en)}
+              </option>
+            ))}
+          </select>
+          <select
+            value={verificationFilter}
+            onChange={(e) => setVerificationFilter(e.target.value)}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium"
+          >
+            <option value="">All Verification Statuses</option>
+            <option value="VERIFIED">VERIFIED</option>
+            <option value="OUTSIDE_ZONE">OUTSIDE_ZONE</option>
+            <option value="LOW_ACCURACY">LOW_ACCURACY</option>
+            <option value="SUSPICIOUS_PATTERN">SUSPICIOUS_PATTERN</option>
+          </select>
+          {actionMsg && (
+            <span className="ml-auto rounded-lg bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-900">
+              {actionMsg}
+            </span>
+          )}
+        </div>
+
+        {/* TAB 1: Analytics */}
+        {tab === "analytics" && analytics && (
+          <section className="space-y-5">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                <div className="text-xs font-semibold uppercase text-slate-500">
+                  Total Demo Responses
+                </div>
+                <div className="mt-2 text-3xl font-bold text-slate-900">
+                  {analytics.summary.totalSurveys}
+                </div>
+              </div>
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-5 shadow-xs">
+                <div className="text-xs font-semibold uppercase text-emerald-800">
+                  GPS Verified Inside Zone
+                </div>
+                <div className="mt-2 text-3xl font-bold text-emerald-900">
+                  {analytics.summary.verifiedSurveys}
+                </div>
+              </div>
+              <div className="rounded-2xl border border-rose-200 bg-rose-50/50 p-5 shadow-xs">
+                <div className="text-xs font-semibold uppercase text-rose-800">
+                  Flagged / Outside Zone
+                </div>
+                <div className="mt-2 text-3xl font-bold text-rose-900">
+                  {analytics.summary.flaggedSurveys}
+                </div>
+              </div>
+              <div className="rounded-2xl border border-amber-200 bg-amber-50/50 p-5 shadow-xs">
+                <div className="text-xs font-semibold uppercase text-amber-800">
+                  Undecided Voters (Sample)
+                </div>
+                <div className="mt-2 text-3xl font-bold text-amber-900">
+                  {analytics.summary.undecidedVoters}{" "}
+                  <span className="text-base font-medium">
+                    ({analytics.summary.undecidedPct}%)
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid gap-5 lg:grid-cols-3">
+              <HorizontalBarChart
+                title="Party Preference (Sample Demo Only)"
+                subtitle="Not official election predictions or results"
+                items={analytics.charts.byParty}
+                barColor="bg-indigo-700"
+              />
+              <HorizontalBarChart
+                title="Responses by Constituency"
+                items={analytics.charts.byConstituency}
+                barColor="bg-blue-800"
+              />
+              <HorizontalBarChart
+                title="Responses by District"
+                items={analytics.charts.byDistrict}
+                barColor="bg-sky-700"
+              />
+              <HorizontalBarChart
+                title="Key Local Issues"
+                items={analytics.charts.byIssue}
+                barColor="bg-emerald-700"
+              />
+              <HorizontalBarChart
+                title="Respondent Age Range"
+                items={analytics.charts.byAge}
+                barColor="bg-teal-700"
+              />
+              <HorizontalBarChart
+                title="Respondent Gender"
+                items={analytics.charts.byGender}
+                barColor="bg-slate-700"
+              />
+            </div>
+
+            {/* Surveyor Productivity Table */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+              <h3 className="text-sm font-bold text-slate-900">Surveyor Productivity</h3>
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-slate-200 text-slate-500">
+                    <tr>
+                      <th className="py-2 pr-4">Code</th>
+                      <th className="py-2 pr-4">Surveyor</th>
+                      <th className="py-2 pr-4">Work Status</th>
+                      <th className="py-2 pr-4">Total Surveys</th>
+                      <th className="py-2 pr-4">Verified</th>
+                      <th className="py-2 pr-4">Flagged</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {analytics.surveyorProductivity.map((sp) => (
+                      <tr key={sp.id}>
+                        <td className="py-2.5 pr-4 font-mono">{sp.code}</td>
+                        <td className="py-2.5 pr-4 font-semibold text-slate-900">{sp.name}</td>
+                        <td className="py-2.5 pr-4">
+                          <span
+                            className={`rounded-full px-2 py-0.5 font-semibold ${
+                              sp.workStatus === "ACTIVE"
+                                ? "bg-emerald-100 text-emerald-800"
+                                : "bg-slate-100 text-slate-700"
+                            }`}
+                          >
+                            {sp.workStatus}
+                          </span>
+                        </td>
+                        <td className="py-2.5 pr-4 font-bold">{sp.totalSurveys}</td>
+                        <td className="py-2.5 pr-4 text-emerald-700">{sp.verifiedSurveys}</td>
+                        <td className="py-2.5 pr-4 text-rose-700">{sp.flaggedSurveys}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* TAB 2: Live Map */}
+        {tab === "map" && mapData && (
+          <section className="space-y-4">
+            <LiveSurveyMap
+              mode="admin"
+              areas={mapData.areas}
+              surveyors={mapData.surveyors}
+              surveyPoints={mapData.surveyPoints}
+              heightClass="h-[520px]"
+            />
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {mapData.surveyors.map((s) => (
+                <div
+                  key={s.id}
+                  className="rounded-xl border border-slate-200 bg-white p-3.5 text-xs shadow-xs"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-slate-900">{s.full_name}</span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        s.work_status === "ACTIVE"
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-slate-100 text-slate-600"
+                      }`}
+                    >
+                      {s.work_status}
+                    </span>
+                  </div>
+                  <div className="mt-1 text-slate-500">
+                    {s.assigned_area_name || "Unassigned"}
+                  </div>
+                  <div className="mt-2 flex items-center justify-between text-slate-700">
+                    <span>Surveys: {s.survey_count}</span>
+                    <span
+                      className={
+                        s.inside_assigned_zone === 0 ? "font-bold text-rose-700" : "text-emerald-700"
+                      }
+                    >
+                      {s.inside_assigned_zone === 0
+                        ? `Outside (${s.distance_to_zone_meters}m)`
+                        : "Inside Zone"}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* TAB 3: Survey Records & Verification */}
+        {tab === "records" && (
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+            <h2 className="text-base font-bold text-slate-900">
+              Individual Survey Records & GPS Verification
+            </h2>
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-slate-200 text-slate-500">
+                  <tr>
+                    <th className="py-2 pr-3">Survey ID</th>
+                    <th className="py-2 pr-3">Timestamp</th>
+                    <th className="py-2 pr-3">Assigned Area</th>
+                    <th className="py-2 pr-3">GPS (Admin)</th>
+                    <th className="py-2 pr-3">Status & Flags</th>
+                    <th className="py-2 pr-3">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {records.map((r) => (
+                    <tr key={String(r.id)}>
+                      <td className="py-2.5 pr-3 font-mono font-semibold">
+                        {String(r.surveyUid)}
+                      </td>
+                      <td className="py-2.5 pr-3 text-slate-600">
+                        {new Date(String(r.collectedAt)).toLocaleString()}
+                      </td>
+                      <td className="py-2.5 pr-3">
+                        <div className="font-semibold text-slate-900">
+                          {String(r.areaName)}
+                        </div>
+                        <div className="text-slate-500">{String(r.surveyorName)}</div>
+                      </td>
+                      <td className="py-2.5 pr-3 font-mono text-[11px]">
+                        {r.gpsLat !== null
+                          ? `${Number(r.gpsLat).toFixed(4)}, ${Number(r.gpsLng).toFixed(4)}`
+                          : "Purged/Anon"}
+                        <div className="text-slate-500">
+                          ±{String(r.gpsAccuracyMeters ?? 0)}m • Dist:{" "}
+                          {Math.round(Number(r.distanceToZoneMeters ?? 0))}m
+                        </div>
+                      </td>
+                      <td className="py-2.5 pr-3">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-semibold ${
+                            r.verificationStatus === "VERIFIED"
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-rose-100 text-rose-800"
+                          }`}
+                        >
+                          {r.verificationStatus === "VERIFIED" ? (
+                            <CheckCircle2 className="h-3 w-3" />
+                          ) : (
+                            <AlertTriangle className="h-3 w-3" />
+                          )}
+                          {String(r.verificationStatus)}
+                        </span>
+                      </td>
+                      <td className="py-2.5 pr-3">
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleRecordAction(String(r.id), "VERIFY")}
+                            className="rounded border border-emerald-300 px-2 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-50"
+                          >
+                            Verify
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRecordAction(String(r.id), "ANONYMIZE")}
+                            className="rounded border border-amber-300 px-2 py-1 text-[11px] font-semibold text-amber-800 hover:bg-amber-50"
+                          >
+                            Anonymize
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRecordAction(String(r.id), "DELETE")}
+                            className="rounded border border-rose-300 px-2 py-1 text-[11px] font-semibold text-rose-800 hover:bg-rose-50"
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+
+        {/* TAB 4: Campaigns, Geography & Users Management */}
+        {tab === "manage" && manageData && (
+          <section className="grid gap-5 lg:grid-cols-2">
+            <form
+              onSubmit={handleCreateCampaign}
+              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3"
+            >
+              <h3 className="text-sm font-bold text-slate-900">Create Survey Campaign</h3>
+              <input
+                required
+                placeholder="Campaign Code (e.g. PB-2026-RURAL)"
+                value={newCampaignCode}
+                onChange={(e) => setNewCampaignCode(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              />
+              <input
+                required
+                placeholder="Campaign Title (English)"
+                value={newCampaignTitle}
+                onChange={(e) => setNewCampaignTitle(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              />
+              <button
+                type="submit"
+                className="rounded-lg bg-blue-900 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800"
+              >
+                Create Campaign
+              </button>
+            </form>
+
+            <form
+              onSubmit={handleCreateSurveyor}
+              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3"
+            >
+              <h3 className="text-sm font-bold text-slate-900">Add Authorized Surveyor</h3>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <input
+                  required
+                  placeholder="Code (PB-SRV-105)"
+                  value={newUserCode}
+                  onChange={(e) => setNewUserCode(e.target.value)}
+                  className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                />
+                <input
+                  required
+                  placeholder="Full Name"
+                  value={newUserName}
+                  onChange={(e) => setNewUserName(e.target.value)}
+                  className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                />
+              </div>
+              <input
+                required
+                type="email"
+                placeholder="Official Email"
+                value={newUserEmail}
+                onChange={(e) => setNewUserEmail(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              />
+              <input
+                required
+                type="password"
+                placeholder="Strong Password (10+ chars, upper/lower/num/special)"
+                value={newUserPass}
+                onChange={(e) => setNewUserPass(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              />
+              <button
+                type="submit"
+                className="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
+              >
+                Create Surveyor Account
+              </button>
+            </form>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-2">
+              <h3 className="text-sm font-bold text-slate-900">
+                Active Campaigns, Areas & Authorized Accounts
+              </h3>
+              <div className="mt-3 grid gap-4 md:grid-cols-2">
+                <div className="space-y-2">
+                  <div className="text-xs font-semibold uppercase text-slate-500">
+                    Survey Areas ({manageData.areas.length})
+                  </div>
+                  {manageData.areas.map((a) => (
+                    <div
+                      key={String(a.id)}
+                      className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs"
+                    >
+                      <div className="font-semibold text-slate-900">{String(a.name_en)}</div>
+                      <div className="text-slate-500">
+                        {String(a.district_name)} • {String(a.constituency_name)} ({String(a.code)})
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="space-y-2">
+                  <div className="text-xs font-semibold uppercase text-slate-500">
+                    Authorized Users ({manageData.users.length})
+                  </div>
+                  {manageData.users.map((u) => (
+                    <div
+                      key={String(u.id)}
+                      className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs"
+                    >
+                      <div>
+                        <div className="font-semibold text-slate-900">{String(u.full_name)}</div>
+                        <div className="text-slate-500">
+                          {String(u.employee_code)} • {String(u.email)}
+                        </div>
+                      </div>
+                      <span className="rounded bg-blue-100 px-2 py-0.5 font-semibold text-blue-900">
+                        {String(u.role)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* TAB 5: Audit Logs */}
+        {tab === "audit" && (
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+            <h2 className="text-base font-bold text-slate-900">Immutable Security Audit Logs</h2>
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-slate-200 text-slate-500">
+                  <tr>
+                    <th className="py-2 pr-3">Time</th>
+                    <th className="py-2 pr-3">Actor</th>
+                    <th className="py-2 pr-3">Action</th>
+                    <th className="py-2 pr-3">Target</th>
+                    <th className="py-2 pr-3">Details</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {auditLogs.map((l) => (
+                    <tr key={String(l.id)}>
+                      <td className="py-2 pr-3 text-slate-500">
+                        {new Date(String(l.created_at)).toLocaleString()}
+                      </td>
+                      <td className="py-2 pr-3 font-medium">
+                        {String(l.actor_name || "Anonymous")} ({String(l.actor_role || "NONE")})
+                      </td>
+                      <td className="py-2 pr-3 font-mono font-semibold text-blue-900">
+                        {String(l.action)}
+                      </td>
+                      <td className="py-2 pr-3">
+                        {String(l.target_type || "")} {String(l.target_id || "")}
+                      </td>
+                      <td className="py-2 pr-3 font-mono text-[11px] text-slate-600">
+                        {JSON.stringify(l.details)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+
+        {/* TAB 6: Privacy & Data Retention */}
+        {tab === "retention" && retention && (
+          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="h-5 w-5 text-blue-900" />
+              <h2 className="text-base font-bold text-slate-900">
+                Data Retention, Encryption & GPS Purge Controls
+              </h2>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <div className="text-xs text-slate-500">Precise GPS Retention</div>
+                <div className="mt-1 text-xl font-bold text-slate-900">
+                  {retention.policy.gps_retention_days} Days
+                </div>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <div className="text-xs text-slate-500">Records Holding Precise GPS</div>
+                <div className="mt-1 text-xl font-bold text-slate-900">
+                  {retention.stats.surveysWithPreciseGps} / {retention.stats.totalSurveys}
+                </div>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <div className="text-xs text-slate-500">Anonymized Records</div>
+                <div className="mt-1 text-xl font-bold text-slate-900">
+                  {retention.stats.anonymizedSurveys}
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handlePurgeExpiredGps}
+              className="inline-flex items-center gap-2 rounded-lg bg-rose-700 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-800"
+            >
+              <Trash2 className="h-4 w-4" />
+              Purge Expired Precise GPS Coordinates Now
+            </button>
+          </section>
+        )}
+      </main>
+    </div>
+  );
+}
