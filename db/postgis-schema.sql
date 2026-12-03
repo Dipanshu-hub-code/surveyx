@@ -114,6 +114,25 @@ CREATE TABLE surveyor_locations (
 CREATE INDEX idx_surveyor_locations_geo ON surveyor_locations USING GIST (location);
 CREATE INDEX idx_surveyor_locations_surveyor_time ON surveyor_locations (surveyor_id, recorded_at DESC);
 
+-- 5b. Surveyor Route-Tracking Breadcrumb Path (Consent-gated during active task/work hours)
+CREATE TABLE surveyor_route_points (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    point_uid VARCHAR(80) UNIQUE NOT NULL,
+    surveyor_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    assignment_id UUID REFERENCES surveyor_assignments(id) ON DELETE SET NULL,
+    survey_area_id UUID REFERENCES survey_areas(id) ON DELETE SET NULL,
+    location GEOGRAPHY(POINT, 4326) NOT NULL,
+    accuracy_meters REAL,
+    speed_mps REAL,
+    inside_assigned_zone BOOLEAN NOT NULL DEFAULT TRUE,
+    recorded_at TIMESTAMPTZ NOT NULL,
+    synced_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    expires_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '30 days')
+);
+
+CREATE INDEX idx_route_points_geo ON surveyor_route_points USING GIST (location);
+CREATE INDEX idx_route_points_surveyor_task ON surveyor_route_points (surveyor_id, assignment_id, recorded_at ASC);
+
 -- 6. Survey Responses (Minimal PII, Encrypted Free-Text & Precise GPS, Consent-Gated)
 CREATE TABLE surveys (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

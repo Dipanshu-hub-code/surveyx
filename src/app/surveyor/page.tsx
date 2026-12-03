@@ -21,9 +21,12 @@ import { PortalHeader } from "@/components/PortalHeader";
 import { isPointInPolygon } from "@/lib/geo";
 import { Lang, t } from "@/lib/i18n";
 import {
+  enqueueOfflineRoutePoint,
   enqueueOfflineSurvey,
   getOfflineQueue,
+  getOfflineRouteQueue,
   OfflineSurveyPayload,
+  removeSyncedRoutePoints,
   removeSyncedSurveys,
 } from "@/lib/offline-queue";
 
@@ -104,6 +107,8 @@ export default function SurveyorPage() {
   // Connectivity & Offline queue
   const [isOnline, setIsOnline] = useState(true);
   const [queue, setQueue] = useState<OfflineSurveyPayload[]>([]);
+  const [routeQueueCount, setRouteQueueCount] = useState(0);
+  const [routeRecordedCount, setRouteRecordedCount] = useState(0);
   const [syncing, setSyncing] = useState(false);
 
   // Survey form state
@@ -169,6 +174,99 @@ export default function SurveyorPage() {
     () => assignments.find((a) => a.area_id === selectedAreaId) || assignments[0],
     [assignments, selectedAreaId]
   );
+
+  const flushRouteQueue = useCallback(async () => {
+    if (!navigator.onLine) return;
+    const pending = await getOfflineRouteQueue();
+    if (pending.length === 0) return;
+    try {
+      const res = await fetch("/api/surveyor/route-track", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ consentConfirmed: true, points: pending }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const remaining = await removeSyncedRoutePoints(data.acceptedUids || []);
+        setRouteQueueCount(remaining);
+      }
+    } catch {
+      // Keep in encrypted queue until connectivity returns
+    }
+  }, []);
+
+  const recordRouteBreadcrumb = useCallback(
+    async (pt: { lat: number; lng: number; acc?: number; speed?: number | null }) => {
+      if (!fieldworkConsent || !activeAssignment) return;
+      const item = {
+        pointUid: `RP-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
+        assignmentId: activeAssignment.assignment_id,
+        surveyAreaId: activeAssignment.area_id,
+        latitude: pt.lat,
+        longitude: pt.lng,
+        accuracyMeters: pt.acc ?? 15,
+        speedMps: pt.speed ?? null,
+        recordedAt: new Date().toISOString(),
+      };
+      setRouteRecordedCount((c) => c + 1);
+      if (!navigator.onLine) {
+        setRouteQueueCount(await enqueueOfflineRoutePoint(item));
+        return;
+      }
+      try {
+        const res = await fetch("/api/surveyor/route-track", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ consentConfirmed: true, points: [item] }),
+        });
+        if (!res.ok) {
+          setRouteQueueCount(await enqueueOfflineRoutePoint(item));
+        }
+      } catch {
+        setRouteQueueCount(await enqueueOfflineRoutePoint(item));
+      }
+    },
+    [activeAssignment, fieldworkConsent]
+  );
+
+  useEffect(() => {
+    getOfflineRouteQueue().then((rq) => setRouteQueueCount(rq.length));
+  }, []);
+
+  useEffect(() => {
+    if (isOnline && fieldworkConsent) {
+      flushRouteQueue();
+    }
+  }, [isOnline, fieldworkConsent, flushRouteQueue]);
+
+  // Consent-gated 30s route tracking interval during active fieldwork only
+  useEffect(() => {
+    if (!fieldworkActive || !fieldworkConsent || !activeAssignment) return;
+
+    const captureStep = () => {
+      if ("geolocation" in navigator) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            recordRouteBreadcrumb({
+              lat: pos.coords.latitude,
+              lng: pos.coords.longitude,
+              acc: pos.coords.accuracy,
+              speed: pos.coords.speed,
+            });
+          },
+          () => {
+            if (gps) {
+              recordRouteBreadcrumb({ lat: gps.lat, lng: gps.lng, acc: gps.acc });
+            }
+          },
+          { enableHighAccuracy: true, timeout: 6000 }
+        );
+      }
+    };
+
+    const timer = setInterval(captureStep, 30_000);
+    return () => clearInterval(timer);
+  }, [fieldworkActive, fieldworkConsent, activeAssignment, gps, recordRouteBreadcrumb]);
 
   function captureBrowserGps(simulateOutside = false) {
     setStatusMsg("");
@@ -238,7 +336,8 @@ export default function SurveyorPage() {
         setFieldworkActive(true);
         setGps(pt);
         setInsideZone(data.insideZone);
-        setStatusMsg("Fieldwork started. Location shared for active duty verification.");
+        setStatusMsg("Fieldwork started. Location & route tracking active during duty.");
+        recordRouteBreadcrumb({ lat: pt.lat, lng: pt.lng, acc: pt.acc });
       }
     } else {
       const res = await fetch("/api/surveyor/location", {
@@ -351,10 +450,15 @@ export default function SurveyorPage() {
   }
 
   async function handleSyncQueue() {
-    if (queue.length === 0 || !isOnline) return;
+    if (!isOnline) return;
     setSyncing(true);
     setStatusMsg("");
     try {
+      await flushRouteQueue();
+      if (queue.length === 0) {
+        setStatusMsg("Synced pending route points.");
+        return;
+      }
       const res = await fetch("/api/surveys/sync", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -414,6 +518,12 @@ export default function SurveyorPage() {
                 <Navigation className="h-3.5 w-3.5" />
                 {fieldworkActive ? t(lang, "fieldworkActive") : t(lang, "fieldworkOff")}
               </span>
+              {fieldworkActive && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-900">
+                  Route Path: 30s ({routeRecordedCount} pts
+                  {routeQueueCount > 0 ? ` • ${routeQueueCount} queued` : ""})
+                </span>
+              )}
             </div>
 
             {queue.length > 0 && (

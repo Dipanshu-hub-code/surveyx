@@ -15,6 +15,7 @@ import {
   distanceToPolygonMeters,
   evaluateSurveyVerification,
   type GeoPolygon,
+  haversineDistanceMeters,
   isPointInPolygon,
 } from "../src/lib/geo.ts";
 import {
@@ -141,4 +142,17 @@ test("All 23 Punjab districts and 117 Vidhan Sabha constituencies are defined", 
   assert.equal(acNums.size, 117);
   assert.equal(Math.min(...acNums), 1);
   assert.equal(Math.max(...acNums), 117);
+});
+
+test("Route polyline distance calculation sums ordered GPS points accurately", () => {
+  const pts = [
+    { lat: 31.6485, lng: 74.892 },
+    { lat: 31.6502, lng: 74.8941 },
+    { lat: 31.652, lng: 74.896 },
+  ];
+  let totalMeters = 0;
+  for (let i = 1; i < pts.length; i++) {
+    totalMeters += haversineDistanceMeters(pts[i - 1], pts[i]);
+  }
+  assert.ok(totalMeters > 450 && totalMeters < 700, `Unexpected route distance: ${totalMeters}`);
 });

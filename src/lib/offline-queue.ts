@@ -99,3 +99,69 @@ export async function removeSyncedSurveys(syncedUids: string[]): Promise<number>
   }
   return remaining.length;
 }
+
+export interface OfflineRoutePoint {
+  pointUid: string;
+  assignmentId?: string;
+  surveyAreaId?: string;
+  latitude: number;
+  longitude: number;
+  accuracyMeters?: number;
+  speedMps?: number | null;
+  recordedAt: string;
+}
+
+const ROUTE_STORAGE_KEY = "pb_survey_route_queue_v1";
+
+async function encryptGeneric<T>(items: T[]): Promise<string> {
+  const key = await getAesKey();
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const encoded = new TextEncoder().encode(JSON.stringify(items));
+  const cipher = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, encoded);
+  const toB64 = (buf: ArrayBuffer | Uint8Array) =>
+    btoa(String.fromCharCode(...new Uint8Array(buf)));
+  return `${toB64(iv)}:${toB64(cipher)}`;
+}
+
+async function decryptGeneric<T>(blob: string): Promise<T[]> {
+  if (!blob || !blob.includes(":")) return [];
+  const [ivB64, dataB64] = blob.split(":");
+  const fromB64 = (s: string) =>
+    Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  const key = await getAesKey();
+  const plain = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: fromB64(ivB64) },
+    key,
+    fromB64(dataB64)
+  );
+  return JSON.parse(new TextDecoder().decode(plain)) as T[];
+}
+
+export async function getOfflineRouteQueue(): Promise<OfflineRoutePoint[]> {
+  if (typeof window === "undefined") return [];
+  const raw = localStorage.getItem(ROUTE_STORAGE_KEY);
+  if (!raw) return [];
+  try {
+    return await decryptGeneric<OfflineRoutePoint>(raw);
+  } catch {
+    return [];
+  }
+}
+
+export async function enqueueOfflineRoutePoint(point: OfflineRoutePoint): Promise<number> {
+  const current = await getOfflineRouteQueue();
+  const updated = [...current, point].slice(-500);
+  localStorage.setItem(ROUTE_STORAGE_KEY, await encryptGeneric(updated));
+  return updated.length;
+}
+
+export async function removeSyncedRoutePoints(syncedUids: string[]): Promise<number> {
+  const current = await getOfflineRouteQueue();
+  const remaining = current.filter((p) => !syncedUids.includes(p.pointUid));
+  if (remaining.length === 0) {
+    localStorage.removeItem(ROUTE_STORAGE_KEY);
+  } else {
+    localStorage.setItem(ROUTE_STORAGE_KEY, await encryptGeneric(remaining));
+  }
+  return remaining.length;
+}

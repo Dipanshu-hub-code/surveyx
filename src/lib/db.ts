@@ -175,6 +175,25 @@ function initSchema(db: DatabaseSync) {
       ip_address TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS route_points (
+      id TEXT PRIMARY KEY,
+      point_uid TEXT UNIQUE NOT NULL,
+      surveyor_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      assignment_id TEXT REFERENCES surveyor_assignments(id) ON DELETE SET NULL,
+      survey_area_id TEXT REFERENCES survey_areas(id) ON DELETE SET NULL,
+      latitude REAL NOT NULL,
+      longitude REAL NOT NULL,
+      accuracy_meters REAL,
+      speed_mps REAL,
+      inside_assigned_zone INTEGER NOT NULL DEFAULT 1,
+      recorded_at TEXT NOT NULL,
+      synced_at TEXT NOT NULL,
+      expires_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_route_points_surveyor_task
+      ON route_points (surveyor_id, assignment_id, recorded_at ASC);
   `);
 
   // Safe migration for existing DBs
@@ -535,6 +554,87 @@ export function ensurePunjabGeography(db: DatabaseSync) {
     today,
     JSON.stringify({ version: "2027.1", scope: "117_AC" })
   );
+
+  // Seed sample route history if route_points is empty (preserves existing data)
+  const rpCount = db.prepare("SELECT COUNT(*) as cnt FROM route_points").get() as { cnt: number };
+  if (rpCount.cnt === 0) {
+    const now = Date.now();
+    const isoAt = (offsetMins: number) => new Date(now + offsetMins * 60000).toISOString();
+    const expAt = new Date(now + 30 * 86400000).toISOString();
+    const insRp = db.prepare(
+      `INSERT OR IGNORE INTO route_points (
+        id, point_uid, surveyor_id, assignment_id, survey_area_id,
+        latitude, longitude, accuracy_meters, speed_mps, inside_assigned_zone,
+        recorded_at, synced_at, expires_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+
+    const demoRoutes: Array<{
+      surv: string;
+      asgn: string;
+      area: string;
+      pts: Array<[number, number, number, number, number, number]>; // [lat, lng, acc, speedMps, inside, offsetMins]
+    }> = [
+      {
+        surv: "usr-surv-1",
+        asgn: "asgn-1",
+        area: "area-asr-1",
+        pts: [
+          [31.6485, 74.8920, 12, 1.1, 1, -245],
+          [31.6502, 74.8941, 10, 1.3, 1, -225],
+          [31.6520, 74.8960, 11, 1.2, 1, -205],
+          [31.6538, 74.8985, 14, 0.9, 1, -180],
+          [31.6552, 74.9001, 10, 1.4, 1, -150],
+          [31.6542, 74.8982, 12, 0.4, 1, -120],
+        ],
+      },
+      {
+        surv: "usr-surv-2",
+        asgn: "asgn-2",
+        area: "area-ldh-1",
+        pts: [
+          [30.8885, 75.8170, 15, 1.2, 1, -230],
+          [30.8904, 75.8195, 13, 1.5, 1, -200],
+          [30.8925, 75.8218, 11, 1.1, 1, -170],
+          [30.8948, 75.8239, 14, 1.0, 1, -140],
+          [30.8938, 75.8211, 16, 0.6, 1, -105],
+        ],
+      },
+      {
+        surv: "usr-surv-3",
+        asgn: "asgn-3",
+        area: "area-jal-1",
+        pts: [
+          [31.2795, 75.6195, 18, 1.3, 1, -205],
+          [31.2815, 75.6225, 16, 1.4, 1, -175],
+          [31.2835, 75.6248, 15, 2.1, 1, -145],
+          [31.3010, 75.6020, 20, 8.4, 0, -90],
+          [31.3245, 75.5762, 22, 1.1, 0, -30],
+        ],
+      },
+    ];
+
+    demoRoutes.forEach((r, rIdx) => {
+      r.pts.forEach((p, pIdx) => {
+        const ts = isoAt(p[5]);
+        insRp.run(
+          `rp-demo-${rIdx + 1}-${pIdx + 1}`,
+          `RP-DEMO-${rIdx + 1}-${pIdx + 1}`,
+          r.surv,
+          r.asgn,
+          r.area,
+          p[0],
+          p[1],
+          p[2],
+          p[3],
+          p[4],
+          ts,
+          ts,
+          expAt
+        );
+      });
+    });
+  }
 }
 
 export function writeAuditLog(params: {

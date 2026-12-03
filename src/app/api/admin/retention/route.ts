@@ -85,6 +85,10 @@ export async function POST() {
     .prepare("DELETE FROM surveyor_locations WHERE expires_at <= ?")
     .run(nowIso);
 
+  const routeRes = db
+    .prepare("DELETE FROM route_points WHERE expires_at <= ?")
+    .run(nowIso);
+
   db.prepare("UPDATE retention_policies SET last_purge_at = ? WHERE id = 1").run(nowIso);
 
   writeAuditLog({
@@ -96,6 +100,7 @@ export async function POST() {
     details: {
       purgedSurveyGps: gpsRes.changes,
       purgedLocationPings: locRes.changes,
+      purgedRoutePoints: routeRes.changes,
     },
     ipAddress: ip,
   });

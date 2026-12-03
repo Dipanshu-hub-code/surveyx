@@ -12,6 +12,7 @@ import {
   FileText,
   History,
   Map as MapIcon,
+  Route as RouteIcon,
   Settings,
   ShieldCheck,
   Trash2,
@@ -23,6 +24,7 @@ import {
   MapSurveyorMarker,
   MapSurveyPoint,
 } from "@/components/LiveSurveyMap";
+import { RouteHistoryMap, RouteSessionItem } from "@/components/RouteHistoryMap";
 import { AreaPickerMap } from "@/components/AreaPickerMap";
 import { PortalHeader } from "@/components/PortalHeader";
 import { Lang, t } from "@/lib/i18n";
@@ -104,7 +106,7 @@ export default function AdminDashboardPage() {
   const router = useRouter();
   const [lang, setLang] = useState<Lang>("en");
   const [tab, setTab] = useState<
-    "analytics" | "map" | "records" | "manage" | "audit" | "retention"
+    "analytics" | "map" | "routes" | "records" | "manage" | "audit" | "retention"
   >("analytics");
 
   const [user, setUser] = useState<{
@@ -136,6 +138,12 @@ export default function AdminDashboardPage() {
     assignments: Array<Record<string, unknown>>;
   } | null>(null);
   const [auditLogs, setAuditLogs] = useState<Array<Record<string, unknown>>>([]);
+  const [routesData, setRoutesData] = useState<RouteSessionItem[]>([]);
+  const [selectedRouteId, setSelectedRouteId] = useState<string>("");
+  const [routeSurveyorFilter, setRouteSurveyorFilter] = useState("");
+  const [routeTaskFilter, setRouteTaskFilter] = useState("");
+  const [routeDateFilter, setRouteDateFilter] = useState("");
+  const [routeStatusFilter, setRouteStatusFilter] = useState("");
   const [retention, setRetention] = useState<{
     policy: {
       gps_retention_days: number;
@@ -188,6 +196,13 @@ export default function AdminDashboardPage() {
     ...(verificationFilter ? { verificationStatus: verificationFilter } : {}),
   }).toString();
 
+  const routeQueryString = new URLSearchParams({
+    ...(routeSurveyorFilter ? { surveyorId: routeSurveyorFilter } : {}),
+    ...(routeTaskFilter ? { assignmentId: routeTaskFilter } : {}),
+    ...(routeDateFilter ? { date: routeDateFilter } : {}),
+    ...(routeStatusFilter ? { status: routeStatusFilter } : {}),
+  }).toString();
+
   const loadAll = useCallback(async () => {
     const meRes = await fetch("/api/auth/me");
     if (!meRes.ok) {
@@ -201,13 +216,14 @@ export default function AdminDashboardPage() {
     }
     setUser(me.user);
 
-    const [anRes, mapRes, recRes, mgRes, audRes, retRes] = await Promise.all([
+    const [anRes, mapRes, recRes, mgRes, audRes, retRes, rtRes] = await Promise.all([
       fetch(`/api/admin/analytics?${queryString}`),
       fetch("/api/admin/live-map"),
       fetch(`/api/surveys?${queryString}`),
       fetch("/api/admin/manage"),
       fetch("/api/admin/audit-logs"),
       fetch("/api/admin/retention"),
+      fetch(`/api/admin/routes?${routeQueryString}`),
     ]);
 
     if (anRes.ok) setAnalytics(await anRes.json());
@@ -216,7 +232,15 @@ export default function AdminDashboardPage() {
     if (mgRes.ok) setManageData(await mgRes.json());
     if (audRes.ok) setAuditLogs((await audRes.json()).logs || []);
     if (retRes.ok) setRetention(await retRes.json());
-  }, [queryString, router]);
+    if (rtRes.ok) {
+      const rJson = await rtRes.json();
+      const rList = (rJson.routes || []) as RouteSessionItem[];
+      setRoutesData(rList);
+      if (rList.length > 0 && !rList.some((r) => r.routeId === selectedRouteId)) {
+        setSelectedRouteId(rList[0].routeId);
+      }
+    }
+  }, [queryString, routeQueryString, router, selectedRouteId]);
 
   useEffect(() => {
     loadAll();
@@ -514,6 +538,7 @@ export default function AdminDashboardPage() {
             {[
               { id: "analytics", label: t(lang, "overview"), icon: BarChart3 },
               { id: "map", label: t(lang, "liveMap"), icon: MapIcon },
+              { id: "routes", label: "Route Tracking", icon: RouteIcon },
               { id: "records", label: t(lang, "records"), icon: Database },
               { id: "manage", label: t(lang, "management"), icon: Users },
               { id: "audit", label: t(lang, "auditLogs"), icon: History },
@@ -787,6 +812,166 @@ export default function AdminDashboardPage() {
                 </div>
               ))}
             </div>
+          </section>
+        )}
+
+        {/* TAB 2b: Surveyor Route Tracking & History */}
+        {tab === "routes" && (
+          <section className="space-y-4">
+            <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+              <select
+                value={routeSurveyorFilter}
+                onChange={(e) => setRouteSurveyorFilter(e.target.value)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium"
+              >
+                <option value="">All Surveyors</option>
+                {manageData?.users
+                  .filter((u) => u.role === "SURVEYOR")
+                  .map((u) => (
+                    <option key={String(u.id)} value={String(u.id)}>
+                      {String(u.full_name)} ({String(u.employee_code)})
+                    </option>
+                  ))}
+              </select>
+
+              <select
+                value={routeTaskFilter}
+                onChange={(e) => setRouteTaskFilter(e.target.value)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium"
+              >
+                <option value="">All Tasks / Assignments</option>
+                {manageData?.assignments.map((a) => (
+                  <option key={String(a.id)} value={String(a.id)}>
+                    {String(a.surveyor_name)} — {String(a.area_name)}
+                  </option>
+                ))}
+              </select>
+
+              <input
+                type="date"
+                value={routeDateFilter}
+                onChange={(e) => setRouteDateFilter(e.target.value)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium"
+              />
+
+              <select
+                value={routeStatusFilter}
+                onChange={(e) => setRouteStatusFilter(e.target.value)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium"
+              >
+                <option value="">All Statuses</option>
+                <option value="ACTIVE">ACTIVE</option>
+                <option value="IN_PROGRESS">IN_PROGRESS</option>
+                <option value="COMPLETED">COMPLETED</option>
+                <option value="ASSIGNED">ASSIGNED</option>
+              </select>
+
+              {(routeSurveyorFilter || routeTaskFilter || routeDateFilter || routeStatusFilter) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRouteSurveyorFilter("");
+                    setRouteTaskFilter("");
+                    setRouteDateFilter("");
+                    setRouteStatusFilter("");
+                  }}
+                  className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                >
+                  Clear Filters
+                </button>
+              )}
+            </div>
+
+            {(() => {
+              const selectedRoute =
+                routesData.find((r) => r.routeId === selectedRouteId) || routesData[0] || null;
+              return (
+                <div className="grid gap-4 lg:grid-cols-3">
+                  <div className="lg:col-span-2">
+                    <RouteHistoryMap route={selectedRoute} />
+                  </div>
+                  <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+                    <h3 className="text-sm font-bold text-slate-900">
+                      Route History ({routesData.length})
+                    </h3>
+                    {routesData.length === 0 ? (
+                      <div className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-xs text-slate-500">
+                        No recorded route paths match the selected filters.
+                      </div>
+                    ) : (
+                      <div className="max-h-[400px] space-y-2.5 overflow-y-auto pr-1">
+                        {routesData.map((rt) => {
+                          const isSelected = selectedRoute?.routeId === rt.routeId;
+                          const distLabel =
+                            rt.totalDistanceMeters >= 1000
+                              ? `${(rt.totalDistanceMeters / 1000).toFixed(2)} km`
+                              : `${rt.totalDistanceMeters} m`;
+                          const mins = Math.round(rt.durationSeconds / 60);
+                          const durLabel =
+                            mins >= 60
+                              ? `${Math.floor(mins / 60)}h ${mins % 60}m`
+                              : `${mins} min`;
+                          const lastPt = rt.points[rt.points.length - 1];
+                          return (
+                            <button
+                              key={rt.routeId}
+                              type="button"
+                              onClick={() => setSelectedRouteId(rt.routeId)}
+                              className={`w-full rounded-xl border p-3 text-left text-xs transition ${
+                                isSelected
+                                  ? "border-blue-700 bg-blue-50/50 shadow-xs"
+                                  : "border-slate-200 bg-slate-50 hover:bg-slate-100"
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-bold text-slate-900">
+                                  {rt.surveyorName}
+                                </span>
+                                <span className="rounded bg-blue-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-blue-900">
+                                  {rt.pointCount} pts
+                                </span>
+                              </div>
+                              <div className="mt-0.5 text-[11px] text-slate-600">
+                                {rt.areaName} ({rt.areaCode})
+                              </div>
+                              <div className="mt-2 grid grid-cols-2 gap-1.5 text-[11px] text-slate-700">
+                                <div>
+                                  <span className="text-slate-500">Distance:</span>{" "}
+                                  <b>{distLabel}</b>
+                                </div>
+                                <div>
+                                  <span className="text-slate-500">Duration:</span>{" "}
+                                  <b>{durLabel}</b>
+                                </div>
+                                <div>
+                                  <span className="text-slate-500">Start:</span>{" "}
+                                  {new Date(rt.startTime).toLocaleTimeString([], {
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                  })}
+                                </div>
+                                <div>
+                                  <span className="text-slate-500">End:</span>{" "}
+                                  {new Date(rt.endTime).toLocaleTimeString([], {
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                  })}
+                                </div>
+                              </div>
+                              {lastPt && (
+                                <div className="mt-1.5 font-mono text-[10px] text-slate-500">
+                                  Last: {lastPt.latitude.toFixed(4)}, {lastPt.longitude.toFixed(4)}
+                                </div>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
           </section>
         )}
 
