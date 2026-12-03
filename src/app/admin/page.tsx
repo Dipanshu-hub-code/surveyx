@@ -821,7 +821,10 @@ export default function AdminDashboardPage() {
             <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
               <select
                 value={routeSurveyorFilter}
-                onChange={(e) => setRouteSurveyorFilter(e.target.value)}
+                onChange={(e) => {
+                  setRouteSurveyorFilter(e.target.value);
+                  setSelectedRouteId("");
+                }}
                 className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium"
               >
                 <option value="">All Surveyors</option>
@@ -836,7 +839,10 @@ export default function AdminDashboardPage() {
 
               <select
                 value={routeTaskFilter}
-                onChange={(e) => setRouteTaskFilter(e.target.value)}
+                onChange={(e) => {
+                  setRouteTaskFilter(e.target.value);
+                  setSelectedRouteId("");
+                }}
                 className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium"
               >
                 <option value="">All Tasks / Assignments</option>
@@ -850,20 +856,28 @@ export default function AdminDashboardPage() {
               <input
                 type="date"
                 value={routeDateFilter}
-                onChange={(e) => setRouteDateFilter(e.target.value)}
+                onChange={(e) => {
+                  setRouteDateFilter(e.target.value);
+                  setSelectedRouteId("");
+                }}
                 className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium"
               />
 
               <select
                 value={routeStatusFilter}
-                onChange={(e) => setRouteStatusFilter(e.target.value)}
+                onChange={(e) => {
+                  setRouteStatusFilter(e.target.value);
+                  setSelectedRouteId("");
+                }}
                 className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium"
               >
                 <option value="">All Statuses</option>
-                <option value="ACTIVE">ACTIVE</option>
-                <option value="IN_PROGRESS">IN_PROGRESS</option>
-                <option value="COMPLETED">COMPLETED</option>
-                <option value="ASSIGNED">ASSIGNED</option>
+                <option value="ACTIVE">Surveyor: ACTIVE</option>
+                <option value="PAUSED">Surveyor: PAUSED</option>
+                <option value="OFF_DUTY">Surveyor: OFF_DUTY</option>
+                <option value="IN_PROGRESS">Task: IN_PROGRESS</option>
+                <option value="ASSIGNED">Task: ASSIGNED</option>
+                <option value="COMPLETED">Task: COMPLETED</option>
               </select>
 
               {(routeSurveyorFilter || routeTaskFilter || routeDateFilter || routeStatusFilter) && (
@@ -874,6 +888,7 @@ export default function AdminDashboardPage() {
                     setRouteTaskFilter("");
                     setRouteDateFilter("");
                     setRouteStatusFilter("");
+                    setSelectedRouteId("");
                   }}
                   className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                 >

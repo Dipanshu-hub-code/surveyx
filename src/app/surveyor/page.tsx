@@ -101,6 +101,7 @@ export default function SurveyorPage() {
   const [fieldworkActive, setFieldworkActive] = useState(false);
   const [fieldworkConsent, setFieldworkConsent] = useState(false);
   const [gps, setGps] = useState<{ lat: number; lng: number; acc: number } | null>(null);
+  const [isSimulatedGps, setIsSimulatedGps] = useState(false);
   const [insideZone, setInsideZone] = useState<boolean | null>(null);
   const [statusMsg, setStatusMsg] = useState("");
 
@@ -255,7 +256,7 @@ export default function SurveyorPage() {
             });
           },
           () => {
-            if (gps) {
+            if (gps && !isSimulatedGps) {
               recordRouteBreadcrumb({ lat: gps.lat, lng: gps.lng, acc: gps.acc });
             }
           },
@@ -266,7 +267,7 @@ export default function SurveyorPage() {
 
     const timer = setInterval(captureStep, 30_000);
     return () => clearInterval(timer);
-  }, [fieldworkActive, fieldworkConsent, activeAssignment, gps, recordRouteBreadcrumb]);
+  }, [fieldworkActive, fieldworkConsent, activeAssignment, gps, isSimulatedGps, recordRouteBreadcrumb]);
 
   function captureBrowserGps(simulateOutside = false) {
     setStatusMsg("");
@@ -276,7 +277,9 @@ export default function SurveyorPage() {
       const lat = activeAssignment.center_lat + 0.035;
       const lng = activeAssignment.center_lng + 0.035;
       setGps({ lat, lng, acc: 18 });
+      setIsSimulatedGps(true);
       setInsideZone(isPointInPolygon({ lat, lng }, activeAssignment.boundary));
+      setStatusMsg("Simulated outside-zone GPS for survey form testing (excluded from live route path).");
       return;
     }
 
@@ -289,6 +292,7 @@ export default function SurveyorPage() {
           };
           const inZone = isPointInPolygon(pt, activeAssignment.boundary);
           setGps({ ...pt, acc: Math.round(pos.coords.accuracy) });
+          setIsSimulatedGps(false);
           setInsideZone(inZone);
           setStatusMsg(
             `GPS captured: ${pt.lat.toFixed(5)}, ${pt.lng.toFixed(5)} (${inZone ? "Inside Assigned Zone" : "Outside Assigned Zone"}).`
@@ -301,6 +305,7 @@ export default function SurveyorPage() {
             lng: activeAssignment.center_lng,
           };
           setGps({ ...pt, acc: 14 });
+          setIsSimulatedGps(false);
           setInsideZone(true);
           setStatusMsg("Device GPS unavailable; using assigned zone reference point for demo.");
         },
@@ -544,7 +549,13 @@ export default function SurveyorPage() {
               <input
                 type="checkbox"
                 checked={fieldworkConsent}
-                onChange={(e) => setFieldworkConsent(e.target.checked)}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setFieldworkConsent(checked);
+                  if (!checked && fieldworkActive) {
+                    toggleFieldwork(false);
+                  }
+                }}
                 className="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-900"
               />
               <span>{t(lang, "surveyorConsentText")}</span>

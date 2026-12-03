@@ -197,7 +197,7 @@ export function RouteHistoryMap({ route }: { route: RouteSessionItem | null }) {
               : "#f59e0b";
 
         const label = isFirst ? "START" : isLast ? "END / LATEST" : `Point #${idx + 1}`;
-        L.circleMarker([pt.latitude, pt.longitude], {
+        const marker = L.circleMarker([pt.latitude, pt.longitude], {
           radius: isFirst || isLast ? 8 : 4,
           color: "#ffffff",
           weight: 2,
@@ -211,9 +211,11 @@ export function RouteHistoryMap({ route }: { route: RouteSessionItem | null }) {
               Accuracy: ${pt.accuracyMeters !== null ? `±${Math.round(pt.accuracyMeters)}m` : "N/A"}<br/>
               Speed: ${pt.speedMps !== null ? `${(pt.speedMps * 3.6).toFixed(1)} km/h` : "N/A"}<br/>
               Zone: ${pt.insideAssignedZone ? "Inside Assigned Zone" : "Outside Zone"}
-            </div>`
+            </div>`,
+            { offset: [0, -8] }
           )
           .addTo(group);
+        if (isLast) marker.bringToFront();
       });
 
       if (bounds.length > 0) {

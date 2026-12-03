@@ -95,7 +95,7 @@ export async function POST(req: Request) {
       continue;
     }
 
-    // Prevent near-duplicate stationary points (< 5m within < 15s)
+    // Prevent near-duplicate stationary points (< 5m within < 300s)
     if (lastPt) {
       const dist = haversineDistanceMeters(
         { lat: lastPt.latitude, lng: lastPt.longitude },
@@ -104,7 +104,7 @@ export async function POST(req: Request) {
       const dtSec = Math.abs(
         (new Date(pt.recordedAt).getTime() - new Date(lastPt.recorded_at).getTime()) / 1000
       );
-      if (dist < 5 && dtSec < 15) {
+      if (dist < 5 && dtSec < 300) {
         acceptedUids.push(pt.pointUid);
         skippedCount += 1;
         continue;

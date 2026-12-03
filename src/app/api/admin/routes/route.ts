@@ -30,8 +30,13 @@ export async function GET(req: Request) {
     args.push(date);
   }
   if (status) {
-    where.push("(sa.status = ? OR u.work_status = ?)");
-    args.push(status, status);
+    if (["ACTIVE", "PAUSED", "OFF_DUTY"].includes(status)) {
+      where.push("u.work_status = ?");
+      args.push(status);
+    } else {
+      where.push("sa.status = ?");
+      args.push(status);
+    }
   }
 
   const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
