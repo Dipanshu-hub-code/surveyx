@@ -335,3 +335,112 @@ export async function POST(req: Request) {
 
   return NextResponse.json({ error: "Unsupported management entity type" }, { status: 400 });
 }
+
+const QuestionPatchSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("ADD_QUESTION"),
+    campaignId: z.string().min(1),
+    labelEn: z.string().min(3).max(250),
+    type: z.enum(["SINGLE_CHOICE", "YES_NO", "TEXT"]),
+    options: z.array(z.string().min(1).max(80)).optional(),
+    required: z.boolean().default(false),
+  }),
+  z.object({
+    action: z.literal("DELETE_QUESTION"),
+    campaignId: z.string().min(1),
+    questionId: z.string().min(1),
+  }),
+]);
+
+export async function PATCH(req: Request) {
+  const auth = await requireRole(["ADMIN"]);
+  if ("error" in auth) return auth.error;
+
+  const ip = await getClientIp();
+  const body = await req.json().catch(() => null);
+  const parsed = QuestionPatchSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Invalid question payload" }, { status: 400 });
+  }
+
+  const db = getDb();
+  const camp = db
+    .prepare("SELECT id, questionnaire_json FROM campaigns WHERE id = ?")
+    .get(parsed.data.campaignId) as { id: string; questionnaire_json: string } | undefined;
+
+  if (!camp) {
+    return NextResponse.json({ error: "Campaign not found" }, { status: 404 });
+  }
+
+  const qObj = JSON.parse(camp.questionnaire_json || "{}") as {
+    version?: string;
+    questions?: unknown[];
+    customQuestions?: Array<{
+      id: string;
+      labelEn: string;
+      type: "SINGLE_CHOICE" | "YES_NO" | "TEXT";
+      options?: string[];
+      required: boolean;
+    }>;
+  };
+  const customQuestions = Array.isArray(qObj.customQuestions) ? [...qObj.customQuestions] : [];
+
+  if (parsed.data.action === "ADD_QUESTION") {
+    const qId = `cq-${crypto.randomUUID().slice(0, 8)}`;
+    const newQ = {
+      id: qId,
+      labelEn: parsed.data.labelEn.trim(),
+      type: parsed.data.type,
+      options:
+        parsed.data.type === "SINGLE_CHOICE"
+          ? (parsed.data.options || []).filter(Boolean)
+          : parsed.data.type === "YES_NO"
+            ? ["Yes", "No", "No Opinion"]
+            : undefined,
+      required: parsed.data.required,
+    };
+    customQuestions.push(newQ);
+    qObj.customQuestions = customQuestions;
+
+    db.prepare("UPDATE campaigns SET questionnaire_json = ? WHERE id = ?").run(
+      JSON.stringify(qObj),
+      camp.id
+    );
+
+    writeAuditLog({
+      actorId: auth.session.userId,
+      actorRole: auth.session.role,
+      action: "CAMPAIGN_QUESTION_ADDED",
+      targetType: "campaign",
+      targetId: camp.id,
+      details: { questionId: qId, labelEn: newQ.labelEn, type: newQ.type },
+      ipAddress: ip,
+    });
+
+    return NextResponse.json({ ok: true, question: newQ, customQuestions });
+  }
+
+  const { questionId } = parsed.data;
+  const beforeLen = customQuestions.length;
+  qObj.customQuestions = customQuestions.filter((q) => q.id !== questionId);
+  if (qObj.customQuestions.length === beforeLen) {
+    return NextResponse.json({ error: "Question not found" }, { status: 404 });
+  }
+
+  db.prepare("UPDATE campaigns SET questionnaire_json = ? WHERE id = ?").run(
+    JSON.stringify(qObj),
+    camp.id
+  );
+
+  writeAuditLog({
+    actorId: auth.session.userId,
+    actorRole: auth.session.role,
+    action: "CAMPAIGN_QUESTION_DELETED",
+    targetType: "campaign",
+    targetId: camp.id,
+    details: { questionId },
+    ipAddress: ip,
+  });
+
+  return NextResponse.json({ ok: true, customQuestions: qObj.customQuestions });
+}

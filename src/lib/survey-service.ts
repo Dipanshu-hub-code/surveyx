@@ -19,6 +19,7 @@ export const SurveyCreateSchema = z.object({
   previousParty: z.string().max(100).optional(),
   localIssues: z.array(z.string().max(60)).min(1).max(10),
   feedback: z.string().max(1000).optional(),
+  customAnswers: z.record(z.string().max(300)).optional(),
   surveyorConsent: z.literal(true),
   respondentConsent: z.literal(true),
   latitude: z.number().min(-90).max(90),
@@ -105,11 +106,11 @@ export function insertVerifiedSurvey(params: {
     `INSERT INTO surveys (
       id, survey_uid, campaign_id, surveyor_id, district_id, constituency_id, survey_area_id,
       village_or_ward, age_range, gender, occupation, education_level, household_band,
-      voting_likelihood, preferred_party, previous_party, local_issues_json, feedback_encrypted,
+      voting_likelihood, preferred_party, previous_party, local_issues_json, feedback_encrypted, custom_answers_json,
       surveyor_consent, respondent_consent, consent_timestamp,
       gps_lat_encrypted, gps_lng_encrypted, gps_accuracy_meters, distance_to_zone_meters,
       verification_status, verification_flags_json, is_anonymized, collected_at, synced_at, gps_expires_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`
   ).run(
     id,
     surveyUid,
@@ -129,6 +130,7 @@ export function insertVerifiedSurvey(params: {
     input.previousParty || null,
     JSON.stringify(input.localIssues),
     input.feedback ? encryptText(input.feedback) : null,
+    JSON.stringify(input.customAnswers || {}),
     collectedAt,
     encryptText(String(input.latitude)),
     encryptText(String(input.longitude)),

@@ -36,6 +36,7 @@ export async function GET() {
         c.title_en as campaign_title_en,
         c.title_pa as campaign_title_pa,
         c.title_hi as campaign_title_hi,
+        c.questionnaire_json as campaign_questionnaire_json,
         ar.id as area_id,
         ar.code as area_code,
         ar.name_en as area_name_en,
@@ -90,6 +91,7 @@ export async function GET() {
     assignments: assignments.map((a: Record<string, unknown>) => ({
       ...a,
       boundary: JSON.parse(String(a.boundary_geojson)),
+      questionnaire: JSON.parse(String(a.campaign_questionnaire_json || "{}")),
     })),
     recentOwnSurveys: ownSurveys,
   });

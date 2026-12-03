@@ -98,6 +98,7 @@ export async function GET(req: Request) {
       previousParty: r.previous_party,
       localIssues: JSON.parse(String(r.local_issues_json || "[]")),
       feedback: r.feedback_encrypted ? decryptText(String(r.feedback_encrypted)) : "",
+      customAnswers: JSON.parse(String(r.custom_answers_json || "{}")),
       gpsLat: lat,
       gpsLng: lng,
       gpsAccuracyMeters: r.gps_accuracy_meters,

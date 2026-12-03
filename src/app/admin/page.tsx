@@ -175,6 +175,11 @@ export default function AdminDashboardPage() {
   const [newConstDistrict, setNewConstDistrict] = useState("dist-asr");
   const [newConstAcNum, setNewConstAcNum] = useState("");
   const [newConstName, setNewConstName] = useState("");
+  const [qCampaignId, setQCampaignId] = useState("camp-pb-2026");
+  const [newQLabel, setNewQLabel] = useState("");
+  const [newQType, setNewQType] = useState<"SINGLE_CHOICE" | "YES_NO" | "TEXT">("SINGLE_CHOICE");
+  const [newQOptions, setNewQOptions] = useState("Satisfied, Neutral, Dissatisfied");
+  const [newQRequired, setNewQRequired] = useState(false);
   const [actionMsg, setActionMsg] = useState("");
 
   const queryString = new URLSearchParams({
@@ -437,6 +442,49 @@ export default function AdminDashboardPage() {
       setNewAreaConstituency(data.id);
       loadAll();
     }
+  }
+
+  async function handleAddQuestion(e: React.FormEvent) {
+    e.preventDefault();
+    const res = await fetch("/api/admin/manage", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "ADD_QUESTION",
+        campaignId: qCampaignId,
+        labelEn: newQLabel,
+        type: newQType,
+        options:
+          newQType === "SINGLE_CHOICE"
+            ? newQOptions
+                .split(",")
+                .map((s) => s.trim())
+                .filter(Boolean)
+            : undefined,
+        required: newQRequired,
+      }),
+    });
+    const data = await res.json();
+    setActionMsg(res.ok ? "Question added for surveyors." : data.error);
+    if (res.ok) {
+      setNewQLabel("");
+      loadAll();
+    }
+  }
+
+  async function handleDeleteQuestion(campaignId: string, questionId: string) {
+    const res = await fetch("/api/admin/manage", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "DELETE_QUESTION",
+        campaignId,
+        questionId,
+      }),
+    });
+    const data = await res.json();
+    setActionMsg(res.ok ? "Question deleted from campaign." : data.error);
+    if (res.ok) loadAll();
   }
 
   async function handlePurgeExpiredGps() {
@@ -1217,6 +1265,151 @@ export default function AdminDashboardPage() {
                 Add Constituency
               </button>
             </form>
+
+            {/* Campaign Questionnaire Builder (Add / Delete Questions for Surveyors) */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4 lg:col-span-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">
+                    Surveyor Questionnaire Builder (Add / Delete Questions)
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Custom questions added here appear immediately on the Surveyor mobile form.
+                  </p>
+                </div>
+                <select
+                  value={qCampaignId}
+                  onChange={(e) => setQCampaignId(e.target.value)}
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium"
+                >
+                  {manageData.campaigns.map((c) => (
+                    <option key={String(c.id)} value={String(c.id)}>
+                      {String(c.title_en)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {(() => {
+                const selectedCamp = manageData.campaigns.find(
+                  (c) => String(c.id) === qCampaignId
+                );
+                const parsedQ = selectedCamp?.questionnaire_json
+                  ? (JSON.parse(String(selectedCamp.questionnaire_json)) as {
+                      customQuestions?: Array<{
+                        id: string;
+                        labelEn: string;
+                        type: string;
+                        options?: string[];
+                        required?: boolean;
+                      }>;
+                    })
+                  : {};
+                const customList = parsedQ.customQuestions || [];
+                return (
+                  <div className="space-y-2">
+                    {customList.length === 0 ? (
+                      <div className="rounded-lg border border-dashed border-slate-300 p-3 text-xs text-slate-500">
+                        No custom questions added yet for this campaign. Core survey fields remain active.
+                      </div>
+                    ) : (
+                      customList.map((q) => (
+                        <div
+                          key={q.id}
+                          className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs"
+                        >
+                          <div>
+                            <div className="font-semibold text-slate-900">
+                              {q.labelEn}
+                              {q.required && (
+                                <span className="ml-1.5 text-[10px] font-bold text-rose-700">
+                                  *Required
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-0.5 text-[11px] text-slate-500">
+                              Type: <span className="font-mono">{q.type}</span>
+                              {q.options && q.options.length > 0
+                                ? ` • Options: ${q.options.join(", ")}`
+                                : ""}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteQuestion(qCampaignId, q.id)}
+                            className="inline-flex items-center gap-1 rounded-md border border-rose-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Delete
+                          </button>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                );
+              })()}
+
+              <form onSubmit={handleAddQuestion} className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-4">
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-semibold text-slate-700">
+                    New Question Text
+                  </label>
+                  <input
+                    required
+                    placeholder="e.g. How satisfied are you with local road repairs?"
+                    value={newQLabel}
+                    onChange={(e) => setNewQLabel(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700">
+                    Answer Type
+                  </label>
+                  <select
+                    value={newQType}
+                    onChange={(e) =>
+                      setNewQType(e.target.value as "SINGLE_CHOICE" | "YES_NO" | "TEXT")
+                    }
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                  >
+                    <option value="SINGLE_CHOICE">Single Choice</option>
+                    <option value="YES_NO">Yes / No</option>
+                    <option value="TEXT">Short Text</option>
+                  </select>
+                </div>
+                <div className="flex items-end gap-2">
+                  <label className="flex items-center gap-1.5 text-xs text-slate-700 pb-2">
+                    <input
+                      type="checkbox"
+                      checked={newQRequired}
+                      onChange={(e) => setNewQRequired(e.target.checked)}
+                      className="h-4 w-4 rounded border-slate-300"
+                    />
+                    Required
+                  </label>
+                  <button
+                    type="submit"
+                    className="ml-auto rounded-lg bg-blue-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-800"
+                  >
+                    Add Question
+                  </button>
+                </div>
+                {newQType === "SINGLE_CHOICE" && (
+                  <div className="sm:col-span-4">
+                    <label className="block text-[11px] font-semibold text-slate-700">
+                      Options (comma-separated)
+                    </label>
+                    <input
+                      required
+                      value={newQOptions}
+                      onChange={(e) => setNewQOptions(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                    />
+                  </div>
+                )}
+              </form>
+            </div>
 
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-2">
               <h3 className="text-sm font-bold text-slate-900">

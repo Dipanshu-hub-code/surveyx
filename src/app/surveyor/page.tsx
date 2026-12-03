@@ -49,6 +49,15 @@ interface AssignmentItem {
   center_lat: number;
   center_lng: number;
   boundary: MapAreaPolygon["boundary"];
+  questionnaire?: {
+    customQuestions?: Array<{
+      id: string;
+      labelEn: string;
+      type: "SINGLE_CHOICE" | "YES_NO" | "TEXT";
+      options?: string[];
+      required?: boolean;
+    }>;
+  };
 }
 
 const ISSUES = [
@@ -110,6 +119,7 @@ export default function SurveyorPage() {
   const [previousParty, setPreviousParty] = useState("");
   const [localIssues, setLocalIssues] = useState<string[]>(["Employment"]);
   const [feedback, setFeedback] = useState("");
+  const [customAnswers, setCustomAnswers] = useState<Record<string, string>>({});
   const [surveyorConsent, setSurveyorConsent] = useState(false);
   const [respondentConsent, setRespondentConsent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -264,6 +274,13 @@ export default function SurveyorPage() {
       setStatusMsg("Please select at least one key local issue.");
       return;
     }
+    const customQs = activeAssignment.questionnaire?.customQuestions || [];
+    for (const cq of customQs) {
+      if (cq.required && !customAnswers[cq.id]?.trim()) {
+        setStatusMsg(`Please answer required question: "${cq.labelEn}"`);
+        return;
+      }
+    }
 
     const payload: OfflineSurveyPayload = {
       surveyUid,
@@ -280,6 +297,7 @@ export default function SurveyorPage() {
       previousParty: previousParty || undefined,
       localIssues,
       feedback: feedback.trim() || undefined,
+      customAnswers,
       surveyorConsent: true,
       respondentConsent: true,
       latitude: gps.lat,
@@ -328,6 +346,7 @@ export default function SurveyorPage() {
     setFeedback("");
     setPreviousParty("");
     setLocalIssues(["Employment"]);
+    setCustomAnswers({});
     setRespondentConsent(false);
   }
 
@@ -846,6 +865,54 @@ export default function SurveyorPage() {
                 })}
               </div>
             </div>
+
+            {(activeAssignment.questionnaire?.customQuestions || []).length > 0 && (
+              <div className="space-y-3 rounded-xl border border-blue-200 bg-blue-50/40 p-3.5">
+                <div className="text-xs font-bold text-blue-950">
+                  Campaign-Specific Questions
+                </div>
+                {(activeAssignment.questionnaire?.customQuestions || []).map((cq) => (
+                  <div key={cq.id}>
+                    <label className="block text-xs font-semibold text-slate-800">
+                      {cq.labelEn}
+                      {cq.required && <span className="ml-1 text-rose-700">*</span>}
+                    </label>
+                    {cq.type === "TEXT" ? (
+                      <input
+                        type="text"
+                        value={customAnswers[cq.id] || ""}
+                        onChange={(e) =>
+                          setCustomAnswers((prev) => ({ ...prev, [cq.id]: e.target.value }))
+                        }
+                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                      />
+                    ) : (
+                      <div className="mt-1.5 flex flex-wrap gap-2">
+                        {(cq.options || ["Yes", "No", "No Opinion"]).map((opt) => {
+                          const active = customAnswers[cq.id] === opt;
+                          return (
+                            <button
+                              key={opt}
+                              type="button"
+                              onClick={() =>
+                                setCustomAnswers((prev) => ({ ...prev, [cq.id]: opt }))
+                              }
+                              className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
+                                active
+                                  ? "border-blue-900 bg-blue-900 text-white"
+                                  : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                              }`}
+                            >
+                              {opt}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
 
             <div>
               <label className="block text-xs font-semibold text-slate-700">

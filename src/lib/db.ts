@@ -148,6 +148,7 @@ function initSchema(db: DatabaseSync) {
       distance_to_zone_meters REAL,
       verification_status TEXT NOT NULL,
       verification_flags_json TEXT NOT NULL DEFAULT '[]',
+      custom_answers_json TEXT NOT NULL DEFAULT '{}',
       is_anonymized INTEGER NOT NULL DEFAULT 0,
       collected_at TEXT NOT NULL,
       synced_at TEXT NOT NULL,
@@ -179,6 +180,11 @@ function initSchema(db: DatabaseSync) {
   // Safe migration for existing DBs
   try {
     db.exec("ALTER TABLE campaigns ADD COLUMN election_type TEXT NOT NULL DEFAULT 'VIDHAN_SABHA';");
+  } catch {
+    // Column already exists
+  }
+  try {
+    db.exec("ALTER TABLE surveys ADD COLUMN custom_answers_json TEXT NOT NULL DEFAULT '{}';");
   } catch {
     // Column already exists
   }

@@ -15,6 +15,7 @@ export interface OfflineSurveyPayload {
   previousParty?: string;
   localIssues: string[];
   feedback?: string;
+  customAnswers?: Record<string, string>;
   surveyorConsent: true;
   respondentConsent: true;
   latitude: number;
