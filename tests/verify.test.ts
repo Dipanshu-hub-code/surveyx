@@ -17,6 +17,10 @@ import {
   type GeoPolygon,
   isPointInPolygon,
 } from "../src/lib/geo.ts";
+import {
+  PUNJAB_117_CONSTITUENCIES,
+  PUNJAB_DISTRICTS,
+} from "../src/lib/punjab-constituencies.ts";
 
 test("AES-256-GCM encryption and scrypt password verification", () => {
   const secret = "31.6535, 74.8975";
@@ -128,4 +132,13 @@ test("Official Survey of India boundary GeoJSON includes J&K and Ladakh", () => 
   assert.ok(minLat < 7.0, `Expected minLat < 7.0, got ${minLat}`);
   assert.ok(minLng < 68.5, `Expected minLng < 68.5, got ${minLng}`);
   assert.ok(maxLng > 97.0, `Expected maxLng > 97.0, got ${maxLng}`);
+});
+
+test("All 23 Punjab districts and 117 Vidhan Sabha constituencies are defined", () => {
+  assert.equal(PUNJAB_DISTRICTS.length, 23);
+  assert.equal(PUNJAB_117_CONSTITUENCIES.length, 117);
+  const acNums = new Set(PUNJAB_117_CONSTITUENCIES.map((c) => c.ac_number));
+  assert.equal(acNums.size, 117);
+  assert.equal(Math.min(...acNums), 1);
+  assert.equal(Math.max(...acNums), 117);
 });

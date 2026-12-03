@@ -3,6 +3,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { encryptText, hashPassword } from "./crypto";
 import { evaluateSurveyVerification, GeoPolygon } from "./geo";
+import { PUNJAB_117_CONSTITUENCIES, PUNJAB_DISTRICTS } from "./punjab-constituencies";
 
 const DB_PATH = path.resolve(
   process.cwd(),
@@ -25,6 +26,7 @@ export function getDb(): DatabaseSync {
 
   initSchema(db);
   seedIfEmpty(db);
+  ensurePunjabGeography(db);
 
   dbInstance = db;
   return db;
@@ -86,6 +88,7 @@ function initSchema(db: DatabaseSync) {
       title_pa TEXT NOT NULL,
       title_hi TEXT NOT NULL,
       description TEXT NOT NULL,
+      election_type TEXT NOT NULL DEFAULT 'VIDHAN_SABHA',
       status TEXT NOT NULL CHECK (status IN ('DRAFT', 'ACTIVE', 'PAUSED', 'COMPLETED')),
       start_date TEXT NOT NULL,
       end_date TEXT NOT NULL,
@@ -172,6 +175,13 @@ function initSchema(db: DatabaseSync) {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
+
+  // Safe migration for existing DBs
+  try {
+    db.exec("ALTER TABLE campaigns ADD COLUMN election_type TEXT NOT NULL DEFAULT 'VIDHAN_SABHA';");
+  } catch {
+    // Column already exists
+  }
 }
 
 function makeBoxPolygon(lat: number, lng: number, dLat = 0.014, dLng = 0.018): GeoPolygon {
@@ -485,6 +495,40 @@ function seedIfEmpty(db: DatabaseSync) {
   insertAudit.run("usr-surv-1", "SURVEYOR", "FIELDWORK_STARTED", "survey_area", "area-asr-1", JSON.stringify({ consent: true }), "127.0.0.1", iso(-250));
   insertAudit.run("usr-surv-3", "SURVEYOR", "LOCATION_PING_FLAGGED", "survey_area", "area-jal-1", JSON.stringify({ distanceMeters: 4150 }), "127.0.0.1", iso(-28));
   insertAudit.run("usr-admin-1", "ADMIN", "RETENTION_POLICY_REVIEWED", "retention_policies", "1", JSON.stringify({ gpsRetentionDays: 30 }), "127.0.0.1", iso(-15));
+}
+
+export function ensurePunjabGeography(db: DatabaseSync) {
+  const upsertDistrict = db.prepare(
+    `INSERT OR IGNORE INTO districts (id, code, name_en, name_pa, name_hi) VALUES (?, ?, ?, ?, ?)`
+  );
+  for (const d of PUNJAB_DISTRICTS) {
+    upsertDistrict.run(d.id, d.code, d.name_en, d.name_pa, d.name_hi);
+  }
+
+  const upsertConst = db.prepare(
+    `INSERT OR IGNORE INTO constituencies (id, district_id, ac_number, name_en, name_pa, name_hi)
+     VALUES (?, ?, ?, ?, ?, ?)`
+  );
+  for (const c of PUNJAB_117_CONSTITUENCIES) {
+    const id = c.id || `ac-${String(c.ac_number).padStart(3, "0")}`;
+    upsertConst.run(id, c.district_id, c.ac_number, c.name_en, c.name_en, c.name_en);
+  }
+
+  // Ensure a Vidhan Sabha Legislative Assembly Election campaign exists
+  const today = new Date().toISOString().slice(0, 10);
+  db.prepare(
+    `INSERT OR IGNORE INTO campaigns (id, code, title_en, title_pa, title_hi, description, election_type, status, start_date, end_date, questionnaire_json)
+     VALUES (?, ?, ?, ?, ?, ?, 'VIDHAN_SABHA', 'ACTIVE', ?, '2027-03-31', ?)`
+  ).run(
+    "camp-pb-vs-2027",
+    "PB-VS-117-2027",
+    "Punjab Legislative Assembly (Vidhan Sabha) Election Study (Demo)",
+    "ਪੰਜਾਬ ਵਿਧਾਨ ਸਭਾ ਚੋਣ ਖੋਜ ਅਧਿਐਨ (ਡੈਮੋ)",
+    "पंजाब विधानसभा चुनाव अनुसंधान अध्ययन (डेमो)",
+    "Independent research across all 117 Punjab Vidhan Sabha Assembly Constituencies. Sample demonstration data only.",
+    today,
+    JSON.stringify({ version: "2027.1", scope: "117_AC" })
+  );
 }
 
 export function writeAuditLog(params: {

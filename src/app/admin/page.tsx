@@ -153,10 +153,14 @@ export default function AdminDashboardPage() {
   // Management form states
   const [newCampaignTitle, setNewCampaignTitle] = useState("");
   const [newCampaignCode, setNewCampaignCode] = useState("");
+  const [newCampaignType, setNewCampaignType] = useState<
+    "VIDHAN_SABHA" | "LOK_SABHA" | "LOCAL_BODY" | "CIVIC_RESEARCH"
+  >("VIDHAN_SABHA");
   const [newUserEmail, setNewUserEmail] = useState("");
   const [newUserName, setNewUserName] = useState("");
   const [newUserCode, setNewUserCode] = useState("");
   const [newUserPass, setNewUserPass] = useState("");
+  const [newAreaDistrict, setNewAreaDistrict] = useState("");
   const [newAreaCode, setNewAreaCode] = useState("");
   const [newAreaName, setNewAreaName] = useState("");
   const [newAreaVillage, setNewAreaVillage] = useState("");
@@ -319,9 +323,10 @@ export default function AdminDashboardPage() {
         type: "campaign",
         code: newCampaignCode,
         titleEn: newCampaignTitle,
-        description: "Authorized Punjab civic research campaign",
+        electionType: newCampaignType,
+        description: "Authorized Punjab legislative & civic research campaign",
         startDate: new Date().toISOString().slice(0, 10),
-        endDate: "2026-12-31",
+        endDate: "2027-03-31",
       }),
     });
     const data = await res.json();
@@ -516,12 +521,16 @@ export default function AdminDashboardPage() {
               onChange={(e) => setConstituencyFilter(e.target.value)}
               className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium"
             >
-              <option value="">All Constituencies</option>
-              {manageData?.constituencies.map((c) => (
-                <option key={String(c.id)} value={String(c.id)}>
-                  AC-{String(c.ac_number)} {String(c.name_en)}
-                </option>
-              ))}
+              <option value="">
+                All Constituencies ({manageData?.constituencies.length ?? 117})
+              </option>
+              {manageData?.constituencies
+                .filter((c) => !districtFilter || String(c.district_id) === districtFilter)
+                .map((c) => (
+                  <option key={String(c.id)} value={String(c.id)}>
+                    AC-{String(c.ac_number)} {String(c.name_en)}
+                  </option>
+                ))}
             </select>
             <select
               value={verificationFilter}
@@ -813,9 +822,27 @@ export default function AdminDashboardPage() {
               className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3"
             >
               <h3 className="text-sm font-bold text-slate-900">Create Survey Campaign</h3>
+              <select
+                value={newCampaignType}
+                onChange={(e) =>
+                  setNewCampaignType(
+                    e.target.value as
+                      | "VIDHAN_SABHA"
+                      | "LOK_SABHA"
+                      | "LOCAL_BODY"
+                      | "CIVIC_RESEARCH"
+                  )
+                }
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+              >
+                <option value="VIDHAN_SABHA">Vidhan Sabha (Legislative Assembly Election)</option>
+                <option value="LOK_SABHA">Lok Sabha (Parliamentary Election)</option>
+                <option value="LOCAL_BODY">Municipal / Panchayat Local Body</option>
+                <option value="CIVIC_RESEARCH">Independent Civic Research</option>
+              </select>
               <input
                 required
-                placeholder="Campaign Code (e.g. PB-2026-RURAL)"
+                placeholder="Campaign Code (e.g. PB-VS-2027)"
                 value={newCampaignCode}
                 onChange={(e) => setNewCampaignCode(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
@@ -904,21 +931,47 @@ export default function AdminDashboardPage() {
                 }}
               />
 
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid gap-3 sm:grid-cols-4">
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-700">
-                    Constituency
+                    Filter by District
+                  </label>
+                  <select
+                    value={newAreaDistrict}
+                    onChange={(e) => {
+                      const dId = e.target.value;
+                      setNewAreaDistrict(dId);
+                      const first = manageData.constituencies.find(
+                        (c) => !dId || String(c.district_id) === dId
+                      );
+                      if (first) setNewAreaConstituency(String(first.id));
+                    }}
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                  >
+                    <option value="">All Districts ({manageData.districts.length})</option>
+                    {manageData.districts.map((d) => (
+                      <option key={String(d.id)} value={String(d.id)}>
+                        {String(d.name_en)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700">
+                    Assembly Constituency
                   </label>
                   <select
                     value={newAreaConstituency}
                     onChange={(e) => setNewAreaConstituency(e.target.value)}
                     className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
                   >
-                    {manageData.constituencies.map((c) => (
-                      <option key={String(c.id)} value={String(c.id)}>
-                        AC-{String(c.ac_number)} {String(c.name_en)} ({String(c.district_name)})
-                      </option>
-                    ))}
+                    {manageData.constituencies
+                      .filter((c) => !newAreaDistrict || String(c.district_id) === newAreaDistrict)
+                      .map((c) => (
+                        <option key={String(c.id)} value={String(c.id)}>
+                          AC-{String(c.ac_number)} {String(c.name_en)} ({String(c.district_name)})
+                        </option>
+                      ))}
                   </select>
                 </div>
                 <div>
@@ -1147,9 +1200,14 @@ export default function AdminDashboardPage() {
                           {String(c.code)} • {String(c.start_date)} to {String(c.end_date)}
                         </div>
                       </div>
-                      <span className="rounded bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-800">
-                        {String(c.status)}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="rounded bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-900">
+                          {String(c.election_type || "VIDHAN_SABHA")}
+                        </span>
+                        <span className="rounded bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-800">
+                          {String(c.status)}
+                        </span>
+                      </div>
                     </div>
                   ))}
                 </div>

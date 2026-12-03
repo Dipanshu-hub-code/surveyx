@@ -62,6 +62,7 @@ const CreateCampaignSchema = z.object({
   titlePa: z.string().min(1).max(200).optional(),
   titleHi: z.string().min(1).max(200).optional(),
   description: z.string().min(5).max(500),
+  electionType: z.enum(["VIDHAN_SABHA", "LOK_SABHA", "LOCAL_BODY", "CIVIC_RESEARCH"]).optional(),
   startDate: z.string().min(8),
   endDate: z.string().min(8),
 });
@@ -127,8 +128,8 @@ export async function POST(req: Request) {
     }
     const id = `camp-${crypto.randomUUID().slice(0, 8)}`;
     db.prepare(
-      `INSERT INTO campaigns (id, code, title_en, title_pa, title_hi, description, status, start_date, end_date, questionnaire_json)
-       VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?, ?)`
+      `INSERT INTO campaigns (id, code, title_en, title_pa, title_hi, description, election_type, status, start_date, end_date, questionnaire_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?, ?)`
     ).run(
       id,
       parsed.data.code,
@@ -136,6 +137,7 @@ export async function POST(req: Request) {
       parsed.data.titlePa || parsed.data.titleEn,
       parsed.data.titleHi || parsed.data.titleEn,
       parsed.data.description,
+      parsed.data.electionType || "VIDHAN_SABHA",
       parsed.data.startDate,
       parsed.data.endDate,
       JSON.stringify({ version: "2026.1" })
