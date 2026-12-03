@@ -161,7 +161,7 @@ export default function AdminDashboardPage() {
   const [newUserCode, setNewUserCode] = useState("");
   const [newUserPass, setNewUserPass] = useState("");
   const [newAreaDistrict, setNewAreaDistrict] = useState("");
-  const [newAreaCode, setNewAreaCode] = useState("");
+  const [newAreaUnitNo, setNewAreaUnitNo] = useState("");
   const [newAreaName, setNewAreaName] = useState("");
   const [newAreaVillage, setNewAreaVillage] = useState("");
   const [newAreaConstituency, setNewAreaConstituency] = useState("ac-asr-e");
@@ -363,6 +363,20 @@ export default function AdminDashboardPage() {
     }
   }
 
+  const selectedAreaConst = manageData?.constituencies.find(
+    (c) => String(c.id) === newAreaConstituency
+  );
+  const selectedAreaDist = manageData?.districts.find(
+    (d) => String(d.id) === String(selectedAreaConst?.district_id)
+  );
+  const distShort = String(selectedAreaDist?.code || "PB").replace(/^PB-/, "");
+  const acNumberVal = selectedAreaConst?.ac_number ?? 18;
+  const unitPrefix = newAreaType === "URBAN_WARD" ? "W" : "V";
+  const cleanUnit = newAreaUnitNo.trim().replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+  const autoAreaCode = cleanUnit
+    ? `${distShort}-AC${acNumberVal}-${unitPrefix}${cleanUnit.padStart(2, "0")}`
+    : `${distShort}-AC${acNumberVal}-${unitPrefix}01`;
+
   async function handleCreateSurveyArea(e: React.FormEvent) {
     e.preventDefault();
     const res = await fetch("/api/admin/manage", {
@@ -371,9 +385,11 @@ export default function AdminDashboardPage() {
       body: JSON.stringify({
         type: "area",
         constituencyId: newAreaConstituency,
-        code: newAreaCode,
+        code: autoAreaCode,
         nameEn: newAreaName,
-        villageOrWard: newAreaVillage,
+        villageOrWard:
+          newAreaVillage ||
+          `${newAreaType === "URBAN_WARD" ? "Ward" : "Village"} ${cleanUnit || "1"}`,
         areaType: newAreaType,
         centerLat: newAreaLat,
         centerLng: newAreaLng,
@@ -390,11 +406,11 @@ export default function AdminDashboardPage() {
     const data = await res.json();
     setActionMsg(
       res.ok
-        ? `Survey area ${newAreaCode} created${newAreaSurveyor ? " and assigned to surveyor" : ""}.`
+        ? `Survey area ${autoAreaCode} created${newAreaSurveyor ? " and assigned to surveyor" : ""}.`
         : data.error
     );
     if (res.ok) {
-      setNewAreaCode("");
+      setNewAreaUnitNo("");
       setNewAreaName("");
       setNewAreaVillage("");
       loadAll();
@@ -976,18 +992,6 @@ export default function AdminDashboardPage() {
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-700">
-                    Area Code
-                  </label>
-                  <input
-                    required
-                    placeholder="e.g. ASR-E-W15"
-                    value={newAreaCode}
-                    onChange={(e) => setNewAreaCode(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-700">
                     Area Type
                   </label>
                   <select
@@ -1001,16 +1005,47 @@ export default function AdminDashboardPage() {
                     <option value="RURAL_VILLAGE">Rural Village</option>
                   </select>
                 </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700">
+                    Ward / Village No.
+                  </label>
+                  <input
+                    required
+                    placeholder="e.g. 15"
+                    value={newAreaUnitNo}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setNewAreaUnitNo(val);
+                      const cleaned = val.trim();
+                      if (cleaned) {
+                        setNewAreaVillage(
+                          `${newAreaType === "URBAN_WARD" ? "Ward" : "Village"} ${cleaned}`
+                        );
+                      }
+                    }}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                  />
+                </div>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700">
+                    Auto Area Code
+                  </label>
+                  <input
+                    readOnly
+                    value={autoAreaCode}
+                    className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 font-mono text-xs font-semibold text-blue-900"
+                  />
+                </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-700">
                     Survey Area Name
                   </label>
                   <input
                     required
-                    placeholder="e.g. Ward 15 - Majitha Road Belt"
+                    placeholder="e.g. Majitha Road Belt"
                     value={newAreaName}
                     onChange={(e) => setNewAreaName(e.target.value)}
                     className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
