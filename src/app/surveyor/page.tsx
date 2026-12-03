@@ -179,8 +179,12 @@ export default function SurveyorPage() {
             lat: pos.coords.latitude,
             lng: pos.coords.longitude,
           };
+          const inZone = isPointInPolygon(pt, activeAssignment.boundary);
           setGps({ ...pt, acc: Math.round(pos.coords.accuracy) });
-          setInsideZone(isPointInPolygon(pt, activeAssignment.boundary));
+          setInsideZone(inZone);
+          setStatusMsg(
+            `GPS captured: ${pt.lat.toFixed(5)}, ${pt.lng.toFixed(5)} (${inZone ? "Inside Assigned Zone" : "Outside Assigned Zone"}).`
+          );
         },
         () => {
           // Fallback to assigned area center for desktop demo if browser denies/lacks GPS

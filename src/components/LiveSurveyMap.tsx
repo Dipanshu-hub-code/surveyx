@@ -72,15 +72,15 @@ export function LiveSurveyMap({
   const [activeView, setActiveView] = useState<"zone" | "punjab" | "jk" | "india">("zone");
   const [zoomLevel, setZoomLevel] = useState<number>(mode === "surveyor" ? 13 : 8);
 
-  useEffect(() => {
-    let cancelled = false;
+  const syncZoomVisibility = (map: LType.Map) => {
+    const z = map.getZoom();
+    setZoomLevel(z);
+    if (satLayerRef.current) satLayerRef.current.setOpacity(z < 11 ? 1 : 0);
+    if (streetLayerRef.current) streetLayerRef.current.setOpacity(z >= 11 ? 1 : 0);
+  };
 
-    const syncZoomVisibility = (map: LType.Map) => {
-      const z = map.getZoom();
-      setZoomLevel(z);
-      if (satLayerRef.current) satLayerRef.current.setOpacity(z < 11 ? 1 : 0);
-      if (streetLayerRef.current) streetLayerRef.current.setOpacity(z >= 11 ? 1 : 0);
-    };
+  useEffect(() => {
+    let unmounted = false;
 
     async function init() {
       if (!containerRef.current || mapRef.current || initializingRef.current) return;
@@ -88,7 +88,7 @@ export function LiveSurveyMap({
 
       try {
         const L = (await import("leaflet")).default;
-        if (cancelled || !containerRef.current || mapRef.current) return;
+        if (unmounted || !containerRef.current || mapRef.current) return;
 
         const initialCenter: [number, number] =
           areas.length > 0
@@ -107,7 +107,6 @@ export function LiveSurveyMap({
           maxBoundsViscosity: 0.7,
         });
 
-        // Satellite terrain base for zoom <= 10 (no disputed political border lines)
         const satLayer = L.tileLayer(
           "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
           {
@@ -118,7 +117,6 @@ export function LiveSurveyMap({
           }
         ).addTo(map);
 
-        // Street navigation layer for local ward/city zoom >= 11
         const streetLayer = L.tileLayer(
           "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
           {
@@ -137,13 +135,12 @@ export function LiveSurveyMap({
 
         map.on("zoomend", () => syncZoomVisibility(map));
 
-        // Load bundled Official Survey of India boundary & Indian States vector layers
         const [indiaMod, statesMod] = await Promise.all([
           import("@/lib/geo-india-boundary.json"),
           import("@/lib/geo-india-states.json"),
         ]);
 
-        if (!cancelled && vectorLayerRef.current && mapRef.current) {
+        if (!unmounted && vectorLayerRef.current && mapRef.current) {
           const statesGeo = statesMod.default as unknown as GeoJSON.GeoJsonObject;
           const indiaGeo = indiaMod.default as unknown as GeoJSON.GeoJsonObject;
 
@@ -180,7 +177,6 @@ export function LiveSurveyMap({
           }).addTo(vectorLayerRef.current);
         }
 
-        renderDataLayers(L);
         setTimeout(() => {
           mapRef.current?.invalidateSize();
           if (mapRef.current) syncZoomVisibility(mapRef.current);
@@ -190,8 +186,22 @@ export function LiveSurveyMap({
       }
     }
 
-    async function renderDataLayers(LParam?: typeof LType) {
-      const L = LParam || (await import("leaflet")).default;
+    init();
+
+    return () => {
+      unmounted = true;
+      if (mapRef.current) {
+        mapRef.current.remove();
+        mapRef.current = null;
+      }
+      initializingRef.current = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    async function renderDataLayers() {
+      const L = (await import("leaflet")).default;
       const group = dataLayerRef.current;
       const map = mapRef.current;
       if (!group || !map) return;
@@ -301,26 +311,8 @@ export function LiveSurveyMap({
       }
     }
 
-    if (!mapRef.current) {
-      init();
-    } else {
-      renderDataLayers();
-    }
-
-    return () => {
-      cancelled = true;
-    };
+    renderDataLayers();
   }, [mode, areas, surveyors, surveyPoints, selfLocation]);
-
-  useEffect(() => {
-    return () => {
-      if (mapRef.current) {
-        mapRef.current.remove();
-        mapRef.current = null;
-      }
-      initializingRef.current = false;
-    };
-  }, []);
 
   function jumpToView(view: "zone" | "punjab" | "jk" | "india") {
     activeViewRef.current = view;

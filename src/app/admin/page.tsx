@@ -522,7 +522,10 @@ export default function AdminDashboardPage() {
           <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
             <select
               value={districtFilter}
-              onChange={(e) => setDistrictFilter(e.target.value)}
+              onChange={(e) => {
+                setDistrictFilter(e.target.value);
+                setConstituencyFilter("");
+              }}
               className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium"
             >
               <option value="">All Punjab Districts</option>
