@@ -83,6 +83,15 @@ const CreateAssignmentSchema = z.object({
   targetSurveys: z.number().int().min(1).max(500),
 });
 
+const CreateConstituencySchema = z.object({
+  type: z.literal("constituency"),
+  districtId: z.string().min(1),
+  acNumber: z.number().int().min(1).max(500),
+  nameEn: z.string().min(2).max(150),
+  namePa: z.string().max(150).optional(),
+  nameHi: z.string().max(150).optional(),
+});
+
 const CreateAreaSchema = z.object({
   type: z.literal("area"),
   constituencyId: z.string().min(1),
@@ -92,6 +101,10 @@ const CreateAreaSchema = z.object({
   areaType: z.enum(["URBAN_WARD", "RURAL_VILLAGE"]),
   centerLat: z.number().min(29).max(33),
   centerLng: z.number().min(73).max(77.5),
+  radiusKm: z.number().min(0.3).max(15).optional(),
+  campaignId: z.string().optional(),
+  surveyorId: z.string().optional(),
+  targetSurveys: z.number().int().min(1).max(500).optional(),
 });
 
 export async function POST(req: Request) {
@@ -202,6 +215,42 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true, id }, { status: 201 });
   }
 
+  if (recordType === "constituency") {
+    const parsed = CreateConstituencySchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid constituency fields" }, { status: 400 });
+    }
+    const id = `ac-${crypto.randomUUID().slice(0, 8)}`;
+    try {
+      db.prepare(
+        `INSERT INTO constituencies (id, district_id, ac_number, name_en, name_pa, name_hi)
+         VALUES (?, ?, ?, ?, ?, ?)`
+      ).run(
+        id,
+        parsed.data.districtId,
+        parsed.data.acNumber,
+        parsed.data.nameEn,
+        parsed.data.namePa || parsed.data.nameEn,
+        parsed.data.nameHi || parsed.data.nameEn
+      );
+    } catch {
+      return NextResponse.json(
+        { error: "AC number already exists or invalid district" },
+        { status: 409 }
+      );
+    }
+    writeAuditLog({
+      actorId: auth.session.userId,
+      actorRole: auth.session.role,
+      action: "CONSTITUENCY_CREATED",
+      targetType: "constituency",
+      targetId: id,
+      details: { acNumber: parsed.data.acNumber, nameEn: parsed.data.nameEn },
+      ipAddress: ip,
+    });
+    return NextResponse.json({ ok: true, id }, { status: 201 });
+  }
+
   if (recordType === "area") {
     const parsed = CreateAreaSchema.safeParse(body);
     if (!parsed.success) {
@@ -209,15 +258,18 @@ export async function POST(req: Request) {
     }
     const id = `area-${crypto.randomUUID().slice(0, 8)}`;
     const { centerLat: lat, centerLng: lng } = parsed.data;
+    const radiusKm = parsed.data.radiusKm ?? 1.5;
+    const dLat = radiusKm / 110.574;
+    const dLng = radiusKm / (111.32 * Math.cos((lat * Math.PI) / 180));
     const poly = {
       type: "Polygon",
       coordinates: [
         [
-          [lng - 0.018, lat - 0.014],
-          [lng + 0.018, lat - 0.014],
-          [lng + 0.018, lat + 0.014],
-          [lng - 0.018, lat + 0.014],
-          [lng - 0.018, lat - 0.014],
+          [lng - dLng, lat - dLat],
+          [lng + dLng, lat - dLat],
+          [lng + dLng, lat + dLat],
+          [lng - dLng, lat + dLat],
+          [lng - dLng, lat - dLat],
         ],
       ],
     };
@@ -243,9 +295,39 @@ export async function POST(req: Request) {
       action: "SURVEY_AREA_CREATED",
       targetType: "survey_area",
       targetId: id,
-      details: { code: parsed.data.code },
+      details: { code: parsed.data.code, centerLat: lat, centerLng: lng, radiusKm },
       ipAddress: ip,
     });
+
+    if (parsed.data.campaignId && parsed.data.surveyorId) {
+      const asgnId = `asgn-${crypto.randomUUID().slice(0, 8)}`;
+      const today = new Date().toISOString().slice(0, 10);
+      db.prepare(
+        `INSERT INTO surveyor_assignments (id, surveyor_id, campaign_id, survey_area_id, assigned_date, target_surveys, status)
+         VALUES (?, ?, ?, ?, ?, ?, 'ASSIGNED')`
+      ).run(
+        asgnId,
+        parsed.data.surveyorId,
+        parsed.data.campaignId,
+        id,
+        today,
+        parsed.data.targetSurveys ?? 25
+      );
+      writeAuditLog({
+        actorId: auth.session.userId,
+        actorRole: auth.session.role,
+        action: "ASSIGNMENT_CREATED",
+        targetType: "surveyor_assignment",
+        targetId: asgnId,
+        details: {
+          surveyorId: parsed.data.surveyorId,
+          campaignId: parsed.data.campaignId,
+          surveyAreaId: id,
+        },
+        ipAddress: ip,
+      });
+    }
+
     return NextResponse.json({ ok: true, id }, { status: 201 });
   }
 

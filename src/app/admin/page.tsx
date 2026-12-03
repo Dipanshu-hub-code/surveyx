@@ -23,6 +23,7 @@ import {
   MapSurveyorMarker,
   MapSurveyPoint,
 } from "@/components/LiveSurveyMap";
+import { AreaPickerMap } from "@/components/AreaPickerMap";
 import { PortalHeader } from "@/components/PortalHeader";
 import { Lang, t } from "@/lib/i18n";
 
@@ -156,6 +157,20 @@ export default function AdminDashboardPage() {
   const [newUserName, setNewUserName] = useState("");
   const [newUserCode, setNewUserCode] = useState("");
   const [newUserPass, setNewUserPass] = useState("");
+  const [newAreaCode, setNewAreaCode] = useState("");
+  const [newAreaName, setNewAreaName] = useState("");
+  const [newAreaVillage, setNewAreaVillage] = useState("");
+  const [newAreaConstituency, setNewAreaConstituency] = useState("ac-asr-e");
+  const [newAreaType, setNewAreaType] = useState<"URBAN_WARD" | "RURAL_VILLAGE">("URBAN_WARD");
+  const [newAreaLat, setNewAreaLat] = useState(31.634);
+  const [newAreaLng, setNewAreaLng] = useState(74.8723);
+  const [newAreaRadiusKm, setNewAreaRadiusKm] = useState(1.5);
+  const [newAreaCampaign, setNewAreaCampaign] = useState("camp-pb-2026");
+  const [newAreaSurveyor, setNewAreaSurveyor] = useState("");
+  const [newAreaTarget, setNewAreaTarget] = useState(25);
+  const [newConstDistrict, setNewConstDistrict] = useState("dist-asr");
+  const [newConstAcNum, setNewConstAcNum] = useState("");
+  const [newConstName, setNewConstName] = useState("");
   const [actionMsg, setActionMsg] = useState("");
 
   const queryString = new URLSearchParams({
@@ -338,6 +353,67 @@ export default function AdminDashboardPage() {
       setNewUserCode("");
       setNewUserEmail("");
       setNewUserName("");
+      setNewUserPass("");
+      loadAll();
+    }
+  }
+
+  async function handleCreateSurveyArea(e: React.FormEvent) {
+    e.preventDefault();
+    const res = await fetch("/api/admin/manage", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        type: "area",
+        constituencyId: newAreaConstituency,
+        code: newAreaCode,
+        nameEn: newAreaName,
+        villageOrWard: newAreaVillage,
+        areaType: newAreaType,
+        centerLat: newAreaLat,
+        centerLng: newAreaLng,
+        radiusKm: newAreaRadiusKm,
+        ...(newAreaCampaign && newAreaSurveyor
+          ? {
+              campaignId: newAreaCampaign,
+              surveyorId: newAreaSurveyor,
+              targetSurveys: newAreaTarget,
+            }
+          : {}),
+      }),
+    });
+    const data = await res.json();
+    setActionMsg(
+      res.ok
+        ? `Survey area ${newAreaCode} created${newAreaSurveyor ? " and assigned to surveyor" : ""}.`
+        : data.error
+    );
+    if (res.ok) {
+      setNewAreaCode("");
+      setNewAreaName("");
+      setNewAreaVillage("");
+      loadAll();
+    }
+  }
+
+  async function handleCreateConstituency(e: React.FormEvent) {
+    e.preventDefault();
+    const res = await fetch("/api/admin/manage", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        type: "constituency",
+        districtId: newConstDistrict,
+        acNumber: Number(newConstAcNum),
+        nameEn: newConstName,
+      }),
+    });
+    const data = await res.json();
+    setActionMsg(res.ok ? `Constituency AC-${newConstAcNum} (${newConstName}) added.` : data.error);
+    if (res.ok) {
+      setNewConstAcNum("");
+      setNewConstName("");
+      setNewAreaConstituency(data.id);
       loadAll();
     }
   }
@@ -801,6 +877,253 @@ export default function AdminDashboardPage() {
                 className="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
               >
                 Create Surveyor Account
+              </button>
+            </form>
+
+            {/* Add Survey Area with Interactive Map GPS Picker */}
+            <form
+              onSubmit={handleCreateSurveyArea}
+              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4 lg:col-span-2"
+            >
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  Add New Survey Area for Campaign (Map GPS Picker)
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Click on the map to choose the GPS center and preview the geofenced survey zone boundary.
+                </p>
+              </div>
+
+              <AreaPickerMap
+                lat={newAreaLat}
+                lng={newAreaLng}
+                radiusKm={newAreaRadiusKm}
+                onSelect={(lat, lng) => {
+                  setNewAreaLat(lat);
+                  setNewAreaLng(lng);
+                }}
+              />
+
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700">
+                    Constituency
+                  </label>
+                  <select
+                    value={newAreaConstituency}
+                    onChange={(e) => setNewAreaConstituency(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                  >
+                    {manageData.constituencies.map((c) => (
+                      <option key={String(c.id)} value={String(c.id)}>
+                        AC-{String(c.ac_number)} {String(c.name_en)} ({String(c.district_name)})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700">
+                    Area Code
+                  </label>
+                  <input
+                    required
+                    placeholder="e.g. ASR-E-W15"
+                    value={newAreaCode}
+                    onChange={(e) => setNewAreaCode(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700">
+                    Area Type
+                  </label>
+                  <select
+                    value={newAreaType}
+                    onChange={(e) =>
+                      setNewAreaType(e.target.value as "URBAN_WARD" | "RURAL_VILLAGE")
+                    }
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                  >
+                    <option value="URBAN_WARD">Urban Ward</option>
+                    <option value="RURAL_VILLAGE">Rural Village</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700">
+                    Survey Area Name
+                  </label>
+                  <input
+                    required
+                    placeholder="e.g. Ward 15 - Majitha Road Belt"
+                    value={newAreaName}
+                    onChange={(e) => setNewAreaName(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700">
+                    Village / Ward Label
+                  </label>
+                  <input
+                    required
+                    placeholder="e.g. Ward 15 (Majitha Road)"
+                    value={newAreaVillage}
+                    onChange={(e) => setNewAreaVillage(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700">
+                    Latitude (Punjab: 29–33)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.00001"
+                    min={29}
+                    max={33}
+                    value={newAreaLat}
+                    onChange={(e) => setNewAreaLat(Number(e.target.value))}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700">
+                    Longitude (Punjab: 73–77.5)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.00001"
+                    min={73}
+                    max={77.5}
+                    value={newAreaLng}
+                    onChange={(e) => setNewAreaLng(Number(e.target.value))}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700">
+                    Zone Radius ({newAreaRadiusKm} km)
+                  </label>
+                  <input
+                    type="range"
+                    min={0.5}
+                    max={5}
+                    step={0.5}
+                    value={newAreaRadiusKm}
+                    onChange={(e) => setNewAreaRadiusKm(Number(e.target.value))}
+                    className="mt-2.5 w-full"
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-3">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700">
+                    Campaign (Optional Auto-Assign)
+                  </label>
+                  <select
+                    value={newAreaCampaign}
+                    onChange={(e) => setNewAreaCampaign(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                  >
+                    {manageData.campaigns.map((c) => (
+                      <option key={String(c.id)} value={String(c.id)}>
+                        {String(c.title_en)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700">
+                    Assign Surveyor (Optional)
+                  </label>
+                  <select
+                    value={newAreaSurveyor}
+                    onChange={(e) => setNewAreaSurveyor(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                  >
+                    <option value="">-- Create Area Only --</option>
+                    {manageData.users
+                      .filter((u) => u.role === "SURVEYOR")
+                      .map((u) => (
+                        <option key={String(u.id)} value={String(u.id)}>
+                          {String(u.full_name)} ({String(u.employee_code)})
+                        </option>
+                      ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700">
+                    Daily Survey Target
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={500}
+                    value={newAreaTarget}
+                    onChange={(e) => setNewAreaTarget(Number(e.target.value))}
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                className="rounded-lg bg-blue-900 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800"
+              >
+                Create Survey Area from Map GPS
+              </button>
+            </form>
+
+            {/* Add Assembly Constituency */}
+            <form
+              onSubmit={handleCreateConstituency}
+              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3 lg:col-span-2"
+            >
+              <h3 className="text-sm font-bold text-slate-900">
+                Add Assembly Constituency ({manageData.constituencies.length} active)
+              </h3>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <select
+                  value={newConstDistrict}
+                  onChange={(e) => setNewConstDistrict(e.target.value)}
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                >
+                  {manageData.districts.map((d) => (
+                    <option key={String(d.id)} value={String(d.id)}>
+                      {String(d.name_en)}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  required
+                  type="number"
+                  min={1}
+                  max={500}
+                  placeholder="AC Number (e.g. 19)"
+                  value={newConstAcNum}
+                  onChange={(e) => setNewConstAcNum(e.target.value)}
+                  className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                />
+                <input
+                  required
+                  placeholder="Constituency Name (e.g. Amritsar North)"
+                  value={newConstName}
+                  onChange={(e) => setNewConstName(e.target.value)}
+                  className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                />
+              </div>
+              <button
+                type="submit"
+                className="rounded-lg bg-indigo-800 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-900"
+              >
+                Add Constituency
               </button>
             </form>
 
