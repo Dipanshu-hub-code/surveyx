@@ -1520,7 +1520,7 @@ export default function AdminDashboardPage() {
                       <td className="py-2 pr-3">
                         {String(l.target_type || "")} {String(l.target_id || "")}
                       </td>
-                      <td className="py-2 pr-3 font-mono text-[11px] text-slate-600">
+                      <td className="max-w-xs break-all whitespace-normal py-2 pr-3 font-mono text-[11px] text-slate-600">
                         {JSON.stringify(l.details)}
                       </td>
                     </tr>
