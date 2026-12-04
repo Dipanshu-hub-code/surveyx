@@ -40,44 +40,33 @@ export async function POST(req: Request) {
     );
   }
 
-  const db = getDb();
-  const policy = db
-    .prepare("SELECT gps_retention_days FROM retention_policies WHERE id = 1")
-    .get() as { gps_retention_days: number } | undefined;
+  const db = await getDb();
+  const policy = await db.get<{ gps_retention_days: number }>(
+    "SELECT gps_retention_days FROM retention_policies WHERE id = 1"
+  );
   const retentionDays = policy?.gps_retention_days ?? 30;
   const expiresAt = new Date(Date.now() + retentionDays * 86400_000).toISOString();
   const nowIso = new Date().toISOString();
 
-  // Cache area polygons during batch
   const polyCache = new Map<string, GeoPolygon>();
-  const getPoly = (areaId?: string) => {
+  const getPoly = async (areaId?: string) => {
     if (!areaId) return null;
     if (polyCache.has(areaId)) return polyCache.get(areaId)!;
-    const row = db
-      .prepare("SELECT boundary_geojson FROM survey_areas WHERE id = ?")
-      .get(areaId) as { boundary_geojson: string } | undefined;
+    const row = await db.get<{ boundary_geojson: string }>(
+      "SELECT boundary_geojson FROM survey_areas WHERE id = ?",
+      areaId
+    );
     if (!row) return null;
     const poly = JSON.parse(row.boundary_geojson) as GeoPolygon;
     polyCache.set(areaId, poly);
     return poly;
   };
 
-  let lastPt = db
-    .prepare(
-      `SELECT latitude, longitude, recorded_at
-       FROM route_points WHERE surveyor_id = ?
-       ORDER BY recorded_at DESC LIMIT 1`
-    )
-    .get(auth.session.userId) as
-    | { latitude: number; longitude: number; recorded_at: string }
-    | undefined;
-
-  const insertStmt = db.prepare(
-    `INSERT OR IGNORE INTO route_points (
-      id, point_uid, surveyor_id, assignment_id, survey_area_id,
-      latitude, longitude, accuracy_meters, speed_mps, inside_assigned_zone,
-      recorded_at, synced_at, expires_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  let lastPt = await db.get<{ latitude: number; longitude: number; recorded_at: string }>(
+    `SELECT latitude, longitude, recorded_at
+     FROM route_points WHERE surveyor_id = ?
+     ORDER BY recorded_at DESC LIMIT 1`,
+    auth.session.userId
   );
 
   const acceptedUids: string[] = [];
@@ -88,14 +77,12 @@ export async function POST(req: Request) {
   );
 
   for (const pt of sorted) {
-    // Filter out grossly inaccurate readings (>150m)
     if (pt.accuracyMeters !== undefined && pt.accuracyMeters > 150) {
       acceptedUids.push(pt.pointUid);
       skippedCount += 1;
       continue;
     }
 
-    // Prevent near-duplicate stationary points (< 5m within < 300s)
     if (lastPt) {
       const dist = haversineDistanceMeters(
         { lat: lastPt.latitude, lng: lastPt.longitude },
@@ -111,12 +98,17 @@ export async function POST(req: Request) {
       }
     }
 
-    const poly = getPoly(pt.surveyAreaId);
+    const poly = await getPoly(pt.surveyAreaId);
     const insideZone = poly
       ? isPointInPolygon({ lat: pt.latitude, lng: pt.longitude }, poly)
       : true;
 
-    insertStmt.run(
+    await db.run(
+      `INSERT OR IGNORE INTO route_points (
+        id, point_uid, surveyor_id, assignment_id, survey_area_id,
+        latitude, longitude, accuracy_meters, speed_mps, inside_assigned_zone,
+        recorded_at, synced_at, expires_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       crypto.randomUUID(),
       pt.pointUid,
       auth.session.userId,
@@ -140,7 +132,8 @@ export async function POST(req: Request) {
     };
   }
 
-  db.prepare("UPDATE users SET last_seen_at = ? WHERE id = ?").run(
+  await db.run(
+    "UPDATE users SET last_seen_at = ? WHERE id = ?",
     nowIso,
     auth.session.userId
   );

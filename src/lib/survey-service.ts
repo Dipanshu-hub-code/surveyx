@@ -28,53 +28,52 @@ export const SurveyCreateSchema = z.object({
   collectedAt: z.string().optional(),
 });
 
-export function insertVerifiedSurvey(params: {
+export async function insertVerifiedSurvey(params: {
   input: z.infer<typeof SurveyCreateSchema>;
   surveyorId: string;
 }) {
-  const db = getDb();
+  const db = await getDb();
   const { input, surveyorId } = params;
 
   const surveyUid =
     input.surveyUid || `PB-2026-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
 
-  const existing = db
-    .prepare("SELECT id FROM surveys WHERE survey_uid = ?")
-    .get(surveyUid) as { id: string } | undefined;
+  const existing = await db.get<{ id: string }>(
+    "SELECT id FROM surveys WHERE survey_uid = ?",
+    surveyUid
+  );
   if (existing) {
     return { status: "duplicate" as const, surveyUid };
   }
 
-  const area = db
-    .prepare(
-      `SELECT ar.id, ar.boundary_geojson, ar.constituency_id, ac.district_id
-       FROM survey_areas ar
-       JOIN constituencies ac ON ac.id = ar.constituency_id
-       WHERE ar.id = ?`
-    )
-    .get(input.surveyAreaId) as
-    | {
-        id: string;
-        boundary_geojson: string;
-        constituency_id: string;
-        district_id: string;
-      }
-    | undefined;
+  const area = await db.get<{
+    id: string;
+    boundary_geojson: string;
+    constituency_id: string;
+    district_id: string;
+  }>(
+    `SELECT ar.id, ar.boundary_geojson, ar.constituency_id, ac.district_id
+     FROM survey_areas ar
+     JOIN constituencies ac ON ac.id = ar.constituency_id
+     WHERE ar.id = ?`,
+    input.surveyAreaId
+  );
 
   if (!area) {
     throw new Error("Assigned survey area not found");
   }
 
-  const prevRow = db
-    .prepare(
-      `SELECT gps_lat_encrypted, gps_lng_encrypted, collected_at
-       FROM surveys
-       WHERE surveyor_id = ? AND gps_lat_encrypted IS NOT NULL
-       ORDER BY collected_at DESC LIMIT 1`
-    )
-    .get(surveyorId) as
-    | { gps_lat_encrypted: string; gps_lng_encrypted: string; collected_at: string }
-    | undefined;
+  const prevRow = await db.get<{
+    gps_lat_encrypted: string;
+    gps_lng_encrypted: string;
+    collected_at: string;
+  }>(
+    `SELECT gps_lat_encrypted, gps_lng_encrypted, collected_at
+     FROM surveys
+     WHERE surveyor_id = ? AND gps_lat_encrypted IS NOT NULL
+     ORDER BY collected_at DESC LIMIT 1`,
+    surveyorId
+  );
 
   const previousSurvey = prevRow
     ? {
@@ -94,15 +93,15 @@ export function insertVerifiedSurvey(params: {
     collectedAt,
   });
 
-  const policy = db
-    .prepare("SELECT gps_retention_days FROM retention_policies WHERE id = 1")
-    .get() as { gps_retention_days: number } | undefined;
+  const policy = await db.get<{ gps_retention_days: number }>(
+    "SELECT gps_retention_days FROM retention_policies WHERE id = 1"
+  );
   const retentionDays = policy?.gps_retention_days ?? 30;
   const gpsExpiresAt = new Date(Date.now() + retentionDays * 86400_000).toISOString();
   const nowIso = new Date().toISOString();
 
   const id = crypto.randomUUID();
-  db.prepare(
+  await db.run(
     `INSERT INTO surveys (
       id, survey_uid, campaign_id, surveyor_id, district_id, constituency_id, survey_area_id,
       village_or_ward, age_range, gender, occupation, education_level, household_band,
@@ -110,8 +109,7 @@ export function insertVerifiedSurvey(params: {
       surveyor_consent, respondent_consent, consent_timestamp,
       gps_lat_encrypted, gps_lng_encrypted, gps_accuracy_meters, distance_to_zone_meters,
       verification_status, verification_flags_json, is_anonymized, collected_at, synced_at, gps_expires_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`
-  ).run(
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
     id,
     surveyUid,
     input.campaignId,

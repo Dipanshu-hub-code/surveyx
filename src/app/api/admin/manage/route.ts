@@ -9,41 +9,33 @@ export async function GET() {
   const auth = await requireRole(["ADMIN", "SUPERVISOR"]);
   if ("error" in auth) return auth.error;
 
-  const db = getDb();
-  const campaigns = db.prepare("SELECT * FROM campaigns ORDER BY created_at DESC").all();
-  const districts = db.prepare("SELECT * FROM districts ORDER BY name_en").all();
-  const constituencies = db
-    .prepare(
-      `SELECT ac.*, d.name_en as district_name
-       FROM constituencies ac JOIN districts d ON d.id = ac.district_id
-       ORDER BY ac.ac_number`
-    )
-    .all();
-  const areas = db
-    .prepare(
-      `SELECT ar.*, ac.name_en as constituency_name, d.name_en as district_name
-       FROM survey_areas ar
-       JOIN constituencies ac ON ac.id = ar.constituency_id
-       JOIN districts d ON d.id = ac.district_id
-       ORDER BY ar.code`
-    )
-    .all();
-  const users = db
-    .prepare(
-      `SELECT id, employee_code, email, full_name, role, preferred_lang, is_active, work_status, last_seen_at, created_at
-       FROM users ORDER BY role, full_name`
-    )
-    .all();
-  const assignments = db
-    .prepare(
-      `SELECT sa.*, u.full_name as surveyor_name, ar.name_en as area_name, c.title_en as campaign_title
-       FROM surveyor_assignments sa
-       JOIN users u ON u.id = sa.surveyor_id
-       JOIN survey_areas ar ON ar.id = sa.survey_area_id
-       JOIN campaigns c ON c.id = sa.campaign_id
-       ORDER BY sa.assigned_date DESC`
-    )
-    .all();
+  const db = await getDb();
+  const campaigns = await db.all("SELECT * FROM campaigns ORDER BY created_at DESC");
+  const districts = await db.all("SELECT * FROM districts ORDER BY name_en");
+  const constituencies = await db.all(
+    `SELECT ac.*, d.name_en as district_name
+     FROM constituencies ac JOIN districts d ON d.id = ac.district_id
+     ORDER BY ac.ac_number`
+  );
+  const areas = await db.all(
+    `SELECT ar.*, ac.name_en as constituency_name, d.name_en as district_name
+     FROM survey_areas ar
+     JOIN constituencies ac ON ac.id = ar.constituency_id
+     JOIN districts d ON d.id = ac.district_id
+     ORDER BY ar.code`
+  );
+  const users = await db.all(
+    `SELECT id, employee_code, email, full_name, role, preferred_lang, is_active, work_status, last_seen_at, created_at
+     FROM users ORDER BY role, full_name`
+  );
+  const assignments = await db.all(
+    `SELECT sa.*, u.full_name as surveyor_name, ar.name_en as area_name, c.title_en as campaign_title
+     FROM surveyor_assignments sa
+     JOIN users u ON u.id = sa.surveyor_id
+     JOIN survey_areas ar ON ar.id = sa.survey_area_id
+     JOIN campaigns c ON c.id = sa.campaign_id
+     ORDER BY sa.assigned_date DESC`
+  );
 
   return NextResponse.json({
     campaigns,
@@ -118,7 +110,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
   }
 
-  const db = getDb();
+  const db = await getDb();
   const recordType = (body as { type?: string }).type;
 
   if (recordType === "campaign") {
@@ -127,10 +119,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Invalid campaign fields" }, { status: 400 });
     }
     const id = `camp-${crypto.randomUUID().slice(0, 8)}`;
-    db.prepare(
+    await db.run(
       `INSERT INTO campaigns (id, code, title_en, title_pa, title_hi, description, election_type, status, start_date, end_date, questionnaire_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?, ?)`
-    ).run(
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?, ?)`,
       id,
       parsed.data.code,
       parsed.data.titleEn,
@@ -164,10 +155,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: pwErr }, { status: 400 });
     }
     const id = `usr-${crypto.randomUUID().slice(0, 8)}`;
-    db.prepare(
+    await db.run(
       `INSERT INTO users (id, employee_code, email, password_hash, full_name, role, preferred_lang, is_active, work_status)
-       VALUES (?, ?, ?, ?, ?, ?, 'en', 1, 'OFF_DUTY')`
-    ).run(
+       VALUES (?, ?, ?, ?, ?, ?, 'en', 1, 'OFF_DUTY')`,
       id,
       parsed.data.employeeCode,
       parsed.data.email,
@@ -194,10 +184,9 @@ export async function POST(req: Request) {
     }
     const id = `asgn-${crypto.randomUUID().slice(0, 8)}`;
     const today = new Date().toISOString().slice(0, 10);
-    db.prepare(
+    await db.run(
       `INSERT INTO surveyor_assignments (id, surveyor_id, campaign_id, survey_area_id, assigned_date, target_surveys, status)
-       VALUES (?, ?, ?, ?, ?, ?, 'ASSIGNED')`
-    ).run(
+       VALUES (?, ?, ?, ?, ?, ?, 'ASSIGNED')`,
       id,
       parsed.data.surveyorId,
       parsed.data.campaignId,
@@ -224,10 +213,9 @@ export async function POST(req: Request) {
     }
     const id = `ac-${crypto.randomUUID().slice(0, 8)}`;
     try {
-      db.prepare(
+      await db.run(
         `INSERT INTO constituencies (id, district_id, ac_number, name_en, name_pa, name_hi)
-         VALUES (?, ?, ?, ?, ?, ?)`
-      ).run(
+         VALUES (?, ?, ?, ?, ?, ?)`,
         id,
         parsed.data.districtId,
         parsed.data.acNumber,
@@ -256,7 +244,10 @@ export async function POST(req: Request) {
   if (recordType === "area") {
     const parsed = CreateAreaSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json({ error: "Invalid area fields (must be inside Punjab bounds)" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Invalid area fields (must be inside Punjab bounds)" },
+        { status: 400 }
+      );
     }
     const id = `area-${crypto.randomUUID().slice(0, 8)}`;
     const { centerLat: lat, centerLng: lng } = parsed.data;
@@ -275,10 +266,9 @@ export async function POST(req: Request) {
         ],
       ],
     };
-    db.prepare(
+    await db.run(
       `INSERT INTO survey_areas (id, constituency_id, code, name_en, name_pa, name_hi, village_or_ward, area_type, boundary_geojson, center_lat, center_lng)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       id,
       parsed.data.constituencyId,
       parsed.data.code,
@@ -304,10 +294,9 @@ export async function POST(req: Request) {
     if (parsed.data.campaignId && parsed.data.surveyorId) {
       const asgnId = `asgn-${crypto.randomUUID().slice(0, 8)}`;
       const today = new Date().toISOString().slice(0, 10);
-      db.prepare(
+      await db.run(
         `INSERT INTO surveyor_assignments (id, surveyor_id, campaign_id, survey_area_id, assigned_date, target_surveys, status)
-         VALUES (?, ?, ?, ?, ?, ?, 'ASSIGNED')`
-      ).run(
+         VALUES (?, ?, ?, ?, ?, ?, 'ASSIGNED')`,
         asgnId,
         parsed.data.surveyorId,
         parsed.data.campaignId,
@@ -368,12 +357,14 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ error: "Invalid management update payload" }, { status: 400 });
   }
 
-  const db = getDb();
+  const db = await getDb();
 
   if (parsed.data.action === "UPDATE_ASSIGNMENT_STATUS") {
-    const res = db
-      .prepare("UPDATE surveyor_assignments SET status = ? WHERE id = ?")
-      .run(parsed.data.status, parsed.data.assignmentId);
+    const res = await db.run(
+      "UPDATE surveyor_assignments SET status = ? WHERE id = ?",
+      parsed.data.status,
+      parsed.data.assignmentId
+    );
     if (res.changes === 0) {
       return NextResponse.json({ error: "Assignment not found" }, { status: 404 });
     }
@@ -389,9 +380,10 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ ok: true });
   }
 
-  const camp = db
-    .prepare("SELECT id, questionnaire_json FROM campaigns WHERE id = ?")
-    .get(parsed.data.campaignId) as { id: string; questionnaire_json: string } | undefined;
+  const camp = await db.get<{ id: string; questionnaire_json: string }>(
+    "SELECT id, questionnaire_json FROM campaigns WHERE id = ?",
+    parsed.data.campaignId
+  );
 
   if (!camp) {
     return NextResponse.json({ error: "Campaign not found" }, { status: 404 });
@@ -427,7 +419,8 @@ export async function PATCH(req: Request) {
     customQuestions.push(newQ);
     qObj.customQuestions = customQuestions;
 
-    db.prepare("UPDATE campaigns SET questionnaire_json = ? WHERE id = ?").run(
+    await db.run(
+      "UPDATE campaigns SET questionnaire_json = ? WHERE id = ?",
       JSON.stringify(qObj),
       camp.id
     );
@@ -452,7 +445,8 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ error: "Question not found" }, { status: 404 });
   }
 
-  db.prepare("UPDATE campaigns SET questionnaire_json = ? WHERE id = ?").run(
+  await db.run(
+    "UPDATE campaigns SET questionnaire_json = ? WHERE id = ?",
     JSON.stringify(qObj),
     camp.id
   );

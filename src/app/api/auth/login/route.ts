@@ -33,26 +33,23 @@ export async function POST(req: Request) {
   }
 
   const { email, password } = parsed.data;
-  const db = getDb();
-  const user = db
-    .prepare(
-      `SELECT id, employee_code, email, password_hash, full_name, role, preferred_lang, is_active, failed_login_attempts, locked_until
-       FROM users WHERE lower(email) = lower(?)`
-    )
-    .get(email) as
-    | {
-        id: string;
-        employee_code: string;
-        email: string;
-        password_hash: string;
-        full_name: string;
-        role: "ADMIN" | "SUPERVISOR" | "SURVEYOR";
-        preferred_lang: string;
-        is_active: number;
-        failed_login_attempts: number;
-        locked_until: string | null;
-      }
-    | undefined;
+  const db = await getDb();
+  const user = await db.get<{
+    id: string;
+    employee_code: string;
+    email: string;
+    password_hash: string;
+    full_name: string;
+    role: "ADMIN" | "SUPERVISOR" | "SURVEYOR";
+    preferred_lang: string;
+    is_active: number;
+    failed_login_attempts: number;
+    locked_until: string | null;
+  }>(
+    `SELECT id, employee_code, email, password_hash, full_name, role, preferred_lang, is_active, failed_login_attempts, locked_until
+     FROM users WHERE lower(email) = lower(?)`,
+    email
+  );
 
   if (!user || user.is_active !== 1) {
     writeAuditLog({
@@ -78,9 +75,12 @@ export async function POST(req: Request) {
     const attempts = user.failed_login_attempts + 1;
     const lockedUntil =
       attempts >= 5 ? new Date(Date.now() + 15 * 60_000).toISOString() : null;
-    db.prepare(
-      "UPDATE users SET failed_login_attempts = ?, locked_until = ? WHERE id = ?"
-    ).run(attempts, lockedUntil, user.id);
+    await db.run(
+      "UPDATE users SET failed_login_attempts = ?, locked_until = ? WHERE id = ?",
+      attempts,
+      lockedUntil,
+      user.id
+    );
 
     writeAuditLog({
       actorId: user.id,
@@ -94,9 +94,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
   }
 
-  db.prepare(
-    "UPDATE users SET failed_login_attempts = 0, locked_until = NULL, last_seen_at = ? WHERE id = ?"
-  ).run(new Date().toISOString(), user.id);
+  await db.run(
+    "UPDATE users SET failed_login_attempts = 0, locked_until = NULL, last_seen_at = ? WHERE id = ?",
+    new Date().toISOString(),
+    user.id
+  );
 
   const ttlSeconds = user.role === "ADMIN" ? 8 * 3600 : 12 * 3600;
   const token = signSessionToken(

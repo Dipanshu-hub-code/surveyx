@@ -3,21 +3,27 @@ import { getDb } from "@/lib/db";
 
 export async function GET() {
   try {
-    const db = getDb();
-    const districts = (db.prepare("SELECT COUNT(*) as c FROM districts").get() as { c: number }).c;
-    const constituencies = (
-      db.prepare("SELECT COUNT(*) as c FROM constituencies").get() as { c: number }
-    ).c;
-    const activeCampaigns = (
-      db
-        .prepare("SELECT COUNT(*) as c FROM campaigns WHERE status = 'ACTIVE'")
-        .get() as { c: number }
-    ).c;
-    const totalSurveys = (db.prepare("SELECT COUNT(*) as c FROM surveys").get() as { c: number }).c;
+    const db = await getDb();
+    const districts = Number(
+      (await db.get<{ c: number | string }>("SELECT COUNT(*) as c FROM districts"))?.c ?? 0
+    );
+    const constituencies = Number(
+      (await db.get<{ c: number | string }>("SELECT COUNT(*) as c FROM constituencies"))?.c ?? 0
+    );
+    const activeCampaigns = Number(
+      (
+        await db.get<{ c: number | string }>(
+          "SELECT COUNT(*) as c FROM campaigns WHERE status = 'ACTIVE'"
+        )
+      )?.c ?? 0
+    );
+    const totalSurveys = Number(
+      (await db.get<{ c: number | string }>("SELECT COUNT(*) as c FROM surveys"))?.c ?? 0
+    );
 
     return NextResponse.json({
       status: "ok",
-      database: "connected",
+      database: db.mode === "postgres" ? "postgresql (connected)" : "sqlite (connected)",
       environment: process.env.NODE_ENV || "development",
       version: "1.0.0",
       timestamp: new Date().toISOString(),

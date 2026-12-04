@@ -23,32 +23,36 @@ export async function PATCH(
     return NextResponse.json({ error: "Invalid action" }, { status: 400 });
   }
 
-  const db = getDb();
-  const existing = db
-    .prepare("SELECT id, survey_uid FROM surveys WHERE id = ?")
-    .get(id) as { id: string; survey_uid: string } | undefined;
+  const db = await getDb();
+  const existing = await db.get<{ id: string; survey_uid: string }>(
+    "SELECT id, survey_uid FROM surveys WHERE id = ?",
+    id
+  );
 
   if (!existing) {
     return NextResponse.json({ error: "Survey not found" }, { status: 404 });
   }
 
   if (parsed.data.action === "VERIFY") {
-    db.prepare(
-      "UPDATE surveys SET verification_status = 'VERIFIED' WHERE id = ?"
-    ).run(id);
+    await db.run(
+      "UPDATE surveys SET verification_status = 'VERIFIED' WHERE id = ?",
+      id
+    );
   } else if (parsed.data.action === "FLAG") {
-    db.prepare(
-      "UPDATE surveys SET verification_status = 'SUSPICIOUS_PATTERN' WHERE id = ?"
-    ).run(id);
+    await db.run(
+      "UPDATE surveys SET verification_status = 'SUSPICIOUS_PATTERN' WHERE id = ?",
+      id
+    );
   } else if (parsed.data.action === "ANONYMIZE") {
-    db.prepare(
+    await db.run(
       `UPDATE surveys
        SET gps_lat_encrypted = NULL,
            gps_lng_encrypted = NULL,
            feedback_encrypted = NULL,
            is_anonymized = 1
-       WHERE id = ?`
-    ).run(id);
+       WHERE id = ?`,
+      id
+    );
   }
 
   writeAuditLog({
@@ -73,17 +77,18 @@ export async function DELETE(
 
   const { id } = await context.params;
   const ip = await getClientIp();
-  const db = getDb();
+  const db = await getDb();
 
-  const existing = db
-    .prepare("SELECT id, survey_uid FROM surveys WHERE id = ?")
-    .get(id) as { id: string; survey_uid: string } | undefined;
+  const existing = await db.get<{ id: string; survey_uid: string }>(
+    "SELECT id, survey_uid FROM surveys WHERE id = ?",
+    id
+  );
 
   if (!existing) {
     return NextResponse.json({ error: "Survey not found" }, { status: 404 });
   }
 
-  db.prepare("DELETE FROM surveys WHERE id = ?").run(id);
+  await db.run("DELETE FROM surveys WHERE id = ?", id);
 
   writeAuditLog({
     actorId: auth.session.userId,

@@ -15,7 +15,7 @@ export async function GET(req: Request) {
   const verificationStatus = url.searchParams.get("verificationStatus");
   const campaignId = url.searchParams.get("campaignId");
 
-  const db = getDb();
+  const db = await getDb();
   const where: string[] = [];
   const args: string[] = [];
 
@@ -42,26 +42,25 @@ export async function GET(req: Request) {
 
   const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
 
-  const rows = db
-    .prepare(
-      `SELECT
-        s.*,
-        u.full_name as surveyor_name,
-        u.employee_code as surveyor_code,
-        d.name_en as district_name,
-        ac.name_en as constituency_name,
-        ar.name_en as area_name,
-        ar.code as area_code
-      FROM surveys s
-      JOIN users u ON u.id = s.surveyor_id
-      JOIN districts d ON d.id = s.district_id
-      JOIN constituencies ac ON ac.id = s.constituency_id
-      JOIN survey_areas ar ON ar.id = s.survey_area_id
-      ${whereSql}
-      ORDER BY s.collected_at DESC
-      LIMIT 500`
-    )
-    .all(...args) as Array<Record<string, unknown>>;
+  const rows = await db.all<Record<string, unknown>>(
+    `SELECT
+      s.*,
+      u.full_name as surveyor_name,
+      u.employee_code as surveyor_code,
+      d.name_en as district_name,
+      ac.name_en as constituency_name,
+      ar.name_en as area_name,
+      ar.code as area_code
+    FROM surveys s
+    JOIN users u ON u.id = s.surveyor_id
+    JOIN districts d ON d.id = s.district_id
+    JOIN constituencies ac ON ac.id = s.constituency_id
+    JOIN survey_areas ar ON ar.id = s.survey_area_id
+    ${whereSql}
+    ORDER BY s.collected_at DESC
+    LIMIT 500`,
+    ...args
+  );
 
   const isAdmin = auth.session.role === "ADMIN";
 
@@ -134,7 +133,7 @@ export async function POST(req: Request) {
   }
 
   try {
-    const result = insertVerifiedSurvey({
+    const result = await insertVerifiedSurvey({
       input: parsed.data,
       surveyorId: auth.session.userId,
     });

@@ -12,10 +12,11 @@ export async function getSession(): Promise<SessionPayload | null> {
   if (!session) return null;
 
   // Verify user is still active in DB
-  const db = getDb();
-  const user = db
-    .prepare("SELECT id, is_active, role FROM users WHERE id = ?")
-    .get(session.userId) as { id: string; is_active: number; role: string } | undefined;
+  const db = await getDb();
+  const user = await db.get<{ id: string; is_active: number; role: string }>(
+    "SELECT id, is_active, role FROM users WHERE id = ?",
+    session.userId
+  );
 
   if (!user || user.is_active !== 1) return null;
   return session;

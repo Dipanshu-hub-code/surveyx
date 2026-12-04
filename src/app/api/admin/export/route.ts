@@ -60,23 +60,22 @@ export async function GET(req: Request) {
   }
   const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
 
-  const db = getDb();
-  const rows = db
-    .prepare(
-      `SELECT
-        s.survey_uid, s.collected_at, d.name_en as district, ac.name_en as constituency,
-        ar.name_en as area, s.village_or_ward, s.age_range, s.gender, s.occupation,
-        s.voting_likelihood, s.preferred_party, s.previous_party, s.local_issues_json,
-        s.verification_status, s.distance_to_zone_meters, u.employee_code as surveyor_code
-      FROM surveys s
-      JOIN districts d ON d.id = s.district_id
-      JOIN constituencies ac ON ac.id = s.constituency_id
-      JOIN survey_areas ar ON ar.id = s.survey_area_id
-      JOIN users u ON u.id = s.surveyor_id
-      ${whereSql}
-      ORDER BY s.collected_at DESC`
-    )
-    .all(...args) as Array<Record<string, unknown>>;
+  const db = await getDb();
+  const rows = await db.all<Record<string, unknown>>(
+    `SELECT
+      s.survey_uid, s.collected_at, d.name_en as district, ac.name_en as constituency,
+      ar.name_en as area, s.village_or_ward, s.age_range, s.gender, s.occupation,
+      s.voting_likelihood, s.preferred_party, s.previous_party, s.local_issues_json,
+      s.verification_status, s.distance_to_zone_meters, u.employee_code as surveyor_code
+    FROM surveys s
+    JOIN districts d ON d.id = s.district_id
+    JOIN constituencies ac ON ac.id = s.constituency_id
+    JOIN survey_areas ar ON ar.id = s.survey_area_id
+    JOIN users u ON u.id = s.surveyor_id
+    ${whereSql}
+    ORDER BY s.collected_at DESC`,
+    ...args
+  );
 
   writeAuditLog({
     actorId: auth.session.userId,

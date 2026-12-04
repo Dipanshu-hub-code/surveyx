@@ -33,101 +33,125 @@ export async function GET(req: Request) {
   }
 
   const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
-  const db = getDb();
+  const db = await getDb();
 
-  const totalRow = db
-    .prepare(`SELECT COUNT(*) as total FROM surveys s ${whereSql}`)
-    .get(...args) as { total: number };
+  const totalRow = await db.get<{ total: number | string }>(
+    `SELECT COUNT(*) as total FROM surveys s ${whereSql}`,
+    ...args
+  );
+  const totalSurveys = Number(totalRow?.total ?? 0);
 
-  const verifiedRow = db
-    .prepare(
-      `SELECT COUNT(*) as cnt FROM surveys s ${whereSql ? whereSql + " AND" : "WHERE"} s.verification_status = 'VERIFIED'`
-    )
-    .get(...args) as { cnt: number };
+  const verifiedRow = await db.get<{ cnt: number | string }>(
+    `SELECT COUNT(*) as cnt FROM surveys s ${whereSql ? whereSql + " AND" : "WHERE"} s.verification_status = 'VERIFIED'`,
+    ...args
+  );
 
-  const flaggedRow = db
-    .prepare(
-      `SELECT COUNT(*) as cnt FROM surveys s ${whereSql ? whereSql + " AND" : "WHERE"} s.verification_status != 'VERIFIED'`
-    )
-    .get(...args) as { cnt: number };
+  const flaggedRow = await db.get<{ cnt: number | string }>(
+    `SELECT COUNT(*) as cnt FROM surveys s ${whereSql ? whereSql + " AND" : "WHERE"} s.verification_status != 'VERIFIED'`,
+    ...args
+  );
 
-  const undecidedRow = db
-    .prepare(
-      `SELECT COUNT(*) as cnt FROM surveys s ${whereSql ? whereSql + " AND" : "WHERE"} (s.preferred_party = 'Undecided' OR s.voting_likelihood = 'Undecided')`
-    )
-    .get(...args) as { cnt: number };
+  const undecidedRow = await db.get<{ cnt: number | string }>(
+    `SELECT COUNT(*) as cnt FROM surveys s ${whereSql ? whereSql + " AND" : "WHERE"} (s.preferred_party = 'Undecided' OR s.voting_likelihood = 'Undecided')`,
+    ...args
+  );
+  const undecidedVoters = Number(undecidedRow?.cnt ?? 0);
 
-  const byDistrict = db
-    .prepare(
+  const toChart = (rows: Array<{ label: string; count: number | string }>) =>
+    rows.map((r) => ({ label: r.label, count: Number(r.count) }));
+
+  const byDistrict = toChart(
+    await db.all(
       `SELECT d.name_en as label, COUNT(*) as count
        FROM surveys s JOIN districts d ON d.id = s.district_id
        ${whereSql}
-       GROUP BY d.id, d.name_en ORDER BY count DESC`
+       GROUP BY d.id, d.name_en ORDER BY count DESC`,
+      ...args
     )
-    .all(...args);
+  );
 
-  const byConstituency = db
-    .prepare(
+  const byConstituency = toChart(
+    await db.all(
       `SELECT ac.name_en as label, COUNT(*) as count
        FROM surveys s JOIN constituencies ac ON ac.id = s.constituency_id
        ${whereSql}
-       GROUP BY ac.id, ac.name_en ORDER BY count DESC`
+       GROUP BY ac.id, ac.name_en ORDER BY count DESC`,
+      ...args
     )
-    .all(...args);
+  );
 
-  const byAge = db
-    .prepare(
+  const byAge = toChart(
+    await db.all(
       `SELECT s.age_range as label, COUNT(*) as count
        FROM surveys s ${whereSql}
-       GROUP BY s.age_range ORDER BY s.age_range ASC`
+       GROUP BY s.age_range ORDER BY s.age_range ASC`,
+      ...args
     )
-    .all(...args);
+  );
 
-  const byGender = db
-    .prepare(
+  const byGender = toChart(
+    await db.all(
       `SELECT s.gender as label, COUNT(*) as count
        FROM surveys s ${whereSql}
-       GROUP BY s.gender ORDER BY count DESC`
+       GROUP BY s.gender ORDER BY count DESC`,
+      ...args
     )
-    .all(...args);
+  );
 
-  const byParty = db
-    .prepare(
+  const byParty = toChart(
+    await db.all(
       `SELECT s.preferred_party as label, COUNT(*) as count
        FROM surveys s ${whereSql}
-       GROUP BY s.preferred_party ORDER BY count DESC`
+       GROUP BY s.preferred_party ORDER BY count DESC`,
+      ...args
     )
-    .all(...args);
+  );
 
-  const byVerification = db
-    .prepare(
+  const byVerification = toChart(
+    await db.all(
       `SELECT s.verification_status as label, COUNT(*) as count
        FROM surveys s ${whereSql}
-       GROUP BY s.verification_status ORDER BY count DESC`
+       GROUP BY s.verification_status ORDER BY count DESC`,
+      ...args
     )
-    .all(...args);
+  );
 
-  const surveyorProductivity = db
-    .prepare(
-      `SELECT
-        u.id,
-        u.employee_code as code,
-        u.full_name as name,
-        u.work_status as workStatus,
-        COUNT(s.id) as totalSurveys,
-        SUM(CASE WHEN s.verification_status = 'VERIFIED' THEN 1 ELSE 0 END) as verifiedSurveys,
-        SUM(CASE WHEN s.verification_status != 'VERIFIED' THEN 1 ELSE 0 END) as flaggedSurveys
-      FROM users u
-      LEFT JOIN surveys s ON s.surveyor_id = u.id ${where.length ? "AND " + where.join(" AND ") : ""}
-      WHERE u.role = 'SURVEYOR'
-      GROUP BY u.id
-      ORDER BY totalSurveys DESC`
-    )
-    .all(...args);
+  const prodRows = await db.all<{
+    id: string;
+    code: string;
+    name: string;
+    workStatus: string;
+    totalSurveys: number | string;
+    verifiedSurveys: number | string | null;
+    flaggedSurveys: number | string | null;
+  }>(
+    `SELECT
+      u.id,
+      u.employee_code as code,
+      u.full_name as name,
+      u.work_status as "workStatus",
+      COUNT(s.id) as "totalSurveys",
+      SUM(CASE WHEN s.verification_status = 'VERIFIED' THEN 1 ELSE 0 END) as "verifiedSurveys",
+      SUM(CASE WHEN s.verification_status != 'VERIFIED' THEN 1 ELSE 0 END) as "flaggedSurveys"
+    FROM users u
+    LEFT JOIN surveys s ON s.surveyor_id = u.id ${where.length ? "AND " + where.join(" AND ") : ""}
+    WHERE u.role = 'SURVEYOR'
+    GROUP BY u.id, u.employee_code, u.full_name, u.work_status
+    ORDER BY "totalSurveys" DESC`,
+    ...args
+  );
 
-  const issueRows = db
-    .prepare(`SELECT s.local_issues_json FROM surveys s ${whereSql}`)
-    .all(...args) as Array<{ local_issues_json: string }>;
+  const surveyorProductivity = prodRows.map((p) => ({
+    ...p,
+    totalSurveys: Number(p.totalSurveys ?? 0),
+    verifiedSurveys: Number(p.verifiedSurveys ?? 0),
+    flaggedSurveys: Number(p.flaggedSurveys ?? 0),
+  }));
+
+  const issueRows = await db.all<{ local_issues_json: string }>(
+    `SELECT s.local_issues_json FROM surveys s ${whereSql}`,
+    ...args
+  );
   const issueMap = new Map<string, number>();
   for (const r of issueRows) {
     const arr = JSON.parse(r.local_issues_json || "[]") as string[];
@@ -141,13 +165,11 @@ export async function GET(req: Request) {
 
   return NextResponse.json({
     summary: {
-      totalSurveys: totalRow.total,
-      verifiedSurveys: verifiedRow.cnt,
-      flaggedSurveys: flaggedRow.cnt,
-      undecidedVoters: undecidedRow.cnt,
-      undecidedPct: totalRow.total
-        ? Math.round((undecidedRow.cnt / totalRow.total) * 100)
-        : 0,
+      totalSurveys,
+      verifiedSurveys: Number(verifiedRow?.cnt ?? 0),
+      flaggedSurveys: Number(flaggedRow?.cnt ?? 0),
+      undecidedVoters,
+      undecidedPct: totalSurveys ? Math.round((undecidedVoters / totalSurveys) * 100) : 0,
     },
     charts: {
       byDistrict,

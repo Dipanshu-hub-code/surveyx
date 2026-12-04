@@ -25,7 +25,7 @@ export async function POST(req: Request) {
   const results = [];
   for (const item of parsed.data.surveys) {
     try {
-      const res = insertVerifiedSurvey({
+      const res = await insertVerifiedSurvey({
         input: item,
         surveyorId: auth.session.userId,
       });

@@ -7,19 +7,28 @@ export async function GET() {
   const auth = await requireRole(["ADMIN"]);
   if ("error" in auth) return auth.error;
 
-  const db = getDb();
-  const policy = db.prepare("SELECT * FROM retention_policies WHERE id = 1").get();
-  const stats = db
-    .prepare(
-      `SELECT
-        COUNT(*) as totalSurveys,
-        SUM(CASE WHEN gps_lat_encrypted IS NOT NULL THEN 1 ELSE 0 END) as surveysWithPreciseGps,
-        SUM(CASE WHEN is_anonymized = 1 THEN 1 ELSE 0 END) as anonymizedSurveys
-       FROM surveys`
-    )
-    .get();
+  const db = await getDb();
+  const policy = await db.get("SELECT * FROM retention_policies WHERE id = 1");
+  const rawStats = await db.get<{
+    totalSurveys: number | string;
+    surveysWithPreciseGps: number | string | null;
+    anonymizedSurveys: number | string | null;
+  }>(
+    `SELECT
+      COUNT(*) as "totalSurveys",
+      SUM(CASE WHEN gps_lat_encrypted IS NOT NULL THEN 1 ELSE 0 END) as "surveysWithPreciseGps",
+      SUM(CASE WHEN is_anonymized = 1 THEN 1 ELSE 0 END) as "anonymizedSurveys"
+     FROM surveys`
+  );
 
-  return NextResponse.json({ policy, stats });
+  return NextResponse.json({
+    policy,
+    stats: {
+      totalSurveys: Number(rawStats?.totalSurveys ?? 0),
+      surveysWithPreciseGps: Number(rawStats?.surveysWithPreciseGps ?? 0),
+      anonymizedSurveys: Number(rawStats?.anonymizedSurveys ?? 0),
+    },
+  });
 }
 
 const PolicySchema = z.object({
@@ -39,13 +48,12 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ error: "Invalid retention policy values" }, { status: 400 });
   }
 
-  const db = getDb();
+  const db = await getDb();
   const nowIso = new Date().toISOString();
-  db.prepare(
+  await db.run(
     `UPDATE retention_policies
      SET gps_retention_days = ?, survey_retention_days = ?, auto_anonymize_enabled = ?, updated_at = ?
-     WHERE id = 1`
-  ).run(
+     WHERE id = 1`,
     parsed.data.gpsRetentionDays,
     parsed.data.surveyRetentionDays,
     parsed.data.autoAnonymizeEnabled ? 1 : 0,
@@ -70,26 +78,27 @@ export async function POST() {
   if ("error" in auth) return auth.error;
 
   const ip = await getClientIp();
-  const db = getDb();
+  const db = await getDb();
   const nowIso = new Date().toISOString();
 
-  const gpsRes = db
-    .prepare(
-      `UPDATE surveys
-       SET gps_lat_encrypted = NULL, gps_lng_encrypted = NULL
-       WHERE gps_expires_at <= ? AND gps_lat_encrypted IS NOT NULL`
-    )
-    .run(nowIso);
+  const gpsRes = await db.run(
+    `UPDATE surveys
+     SET gps_lat_encrypted = NULL, gps_lng_encrypted = NULL
+     WHERE gps_expires_at <= ? AND gps_lat_encrypted IS NOT NULL`,
+    nowIso
+  );
 
-  const locRes = db
-    .prepare("DELETE FROM surveyor_locations WHERE expires_at <= ?")
-    .run(nowIso);
+  const locRes = await db.run(
+    "DELETE FROM surveyor_locations WHERE expires_at <= ?",
+    nowIso
+  );
 
-  const routeRes = db
-    .prepare("DELETE FROM route_points WHERE expires_at <= ?")
-    .run(nowIso);
+  const routeRes = await db.run(
+    "DELETE FROM route_points WHERE expires_at <= ?",
+    nowIso
+  );
 
-  db.prepare("UPDATE retention_policies SET last_purge_at = ? WHERE id = 1").run(nowIso);
+  await db.run("UPDATE retention_policies SET last_purge_at = ? WHERE id = 1", nowIso);
 
   writeAuditLog({
     actorId: auth.session.userId,
@@ -109,5 +118,6 @@ export async function POST() {
     ok: true,
     purgedSurveyGps: gpsRes.changes,
     purgedLocationPings: locRes.changes,
+    purgedRoutePoints: routeRes.changes,
   });
 }

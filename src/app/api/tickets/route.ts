@@ -8,25 +8,24 @@ export async function GET() {
   const auth = await requireRole(["ADMIN", "SUPERVISOR", "SURVEYOR"]);
   if ("error" in auth) return auth.error;
 
-  const db = getDb();
+  const db = await getDb();
   const isSurveyor = auth.session.role === "SURVEYOR";
 
-  const rows = db
-    .prepare(
-      `SELECT
-        t.*,
-        u.full_name as surveyor_name,
-        u.employee_code as surveyor_code,
-        ar.name_en as area_name,
-        ar.code as area_code
-      FROM support_tickets t
-      JOIN users u ON u.id = t.surveyor_id
-      LEFT JOIN survey_areas ar ON ar.id = t.survey_area_id
-      ${isSurveyor ? "WHERE t.surveyor_id = ?" : ""}
-      ORDER BY t.created_at DESC
-      LIMIT 100`
-    )
-    .all(...(isSurveyor ? [auth.session.userId] : []));
+  const rows = await db.all(
+    `SELECT
+      t.*,
+      u.full_name as surveyor_name,
+      u.employee_code as surveyor_code,
+      ar.name_en as area_name,
+      ar.code as area_code
+    FROM support_tickets t
+    JOIN users u ON u.id = t.surveyor_id
+    LEFT JOIN survey_areas ar ON ar.id = t.survey_area_id
+    ${isSurveyor ? "WHERE t.surveyor_id = ?" : ""}
+    ORDER BY t.created_at DESC
+    LIMIT 100`,
+    ...(isSurveyor ? [auth.session.userId] : [])
+  );
 
   return NextResponse.json({ tickets: rows });
 }
@@ -49,16 +48,15 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid support ticket fields" }, { status: 400 });
   }
 
-  const db = getDb();
+  const db = await getDb();
   const id = `tkt-${crypto.randomUUID().slice(0, 8)}`;
   const ticketUid = `TKT-${Math.floor(10000 + Math.random() * 89999)}`;
   const nowIso = new Date().toISOString();
 
-  db.prepare(
+  await db.run(
     `INSERT INTO support_tickets (
       id, ticket_uid, surveyor_id, survey_area_id, category, subject, description, status, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'OPEN', ?, ?)`
-  ).run(
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'OPEN', ?, ?)`,
     id,
     ticketUid,
     auth.session.userId,
@@ -100,18 +98,18 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ error: "Invalid ticket update" }, { status: 400 });
   }
 
-  const db = getDb();
-  const existing = db
-    .prepare("SELECT id, ticket_uid FROM support_tickets WHERE id = ?")
-    .get(parsed.data.id) as { id: string; ticket_uid: string } | undefined;
+  const db = await getDb();
+  const existing = await db.get<{ id: string; ticket_uid: string }>(
+    "SELECT id, ticket_uid FROM support_tickets WHERE id = ?",
+    parsed.data.id
+  );
 
   if (!existing) {
     return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
   }
 
-  db.prepare(
-    "UPDATE support_tickets SET status = ?, admin_note = COALESCE(?, admin_note), updated_at = ? WHERE id = ?"
-  ).run(
+  await db.run(
+    "UPDATE support_tickets SET status = ?, admin_note = COALESCE(?, admin_note), updated_at = ? WHERE id = ?",
     parsed.data.status,
     parsed.data.adminNote?.trim() || null,
     new Date().toISOString(),

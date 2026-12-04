@@ -8,24 +8,21 @@ export async function GET() {
     return NextResponse.json({ user: null }, { status: 401 });
   }
 
-  const db = getDb();
-  const user = db
-    .prepare(
-      `SELECT id, employee_code, email, full_name, role, preferred_lang, work_status, last_seen_at
-       FROM users WHERE id = ?`
-    )
-    .get(session.userId) as
-    | {
-        id: string;
-        employee_code: string;
-        email: string;
-        full_name: string;
-        role: string;
-        preferred_lang: string;
-        work_status: string;
-        last_seen_at: string | null;
-      }
-    | undefined;
+  const db = await getDb();
+  const user = await db.get<{
+    id: string;
+    employee_code: string;
+    email: string;
+    full_name: string;
+    role: string;
+    preferred_lang: string;
+    work_status: string;
+    last_seen_at: string | null;
+  }>(
+    `SELECT id, employee_code, email, full_name, role, preferred_lang, work_status, last_seen_at
+     FROM users WHERE id = ?`,
+    session.userId
+  );
 
   if (!user) {
     return NextResponse.json({ user: null }, { status: 401 });

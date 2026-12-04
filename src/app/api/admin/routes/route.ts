@@ -40,28 +40,27 @@ export async function GET(req: Request) {
   }
 
   const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
-  const db = getDb();
+  const db = await getDb();
 
-  const rows = db
-    .prepare(
-      `SELECT
-        rp.*,
-        u.full_name as surveyor_name,
-        u.employee_code as surveyor_code,
-        u.work_status as work_status,
-        sa.status as task_status,
-        ar.name_en as area_name,
-        ar.code as area_code,
-        ar.boundary_geojson as area_boundary
-      FROM route_points rp
-      JOIN users u ON u.id = rp.surveyor_id
-      LEFT JOIN surveyor_assignments sa ON sa.id = rp.assignment_id
-      LEFT JOIN survey_areas ar ON ar.id = COALESCE(rp.survey_area_id, sa.survey_area_id)
-      ${whereSql}
-      ORDER BY rp.recorded_at ASC
-      LIMIT 3000`
-    )
-    .all(...args) as Array<Record<string, unknown>>;
+  const rows = await db.all<Record<string, unknown>>(
+    `SELECT
+      rp.*,
+      u.full_name as surveyor_name,
+      u.employee_code as surveyor_code,
+      u.work_status as work_status,
+      sa.status as task_status,
+      ar.name_en as area_name,
+      ar.code as area_code,
+      ar.boundary_geojson as area_boundary
+    FROM route_points rp
+    JOIN users u ON u.id = rp.surveyor_id
+    LEFT JOIN surveyor_assignments sa ON sa.id = rp.assignment_id
+    LEFT JOIN survey_areas ar ON ar.id = COALESCE(rp.survey_area_id, sa.survey_area_id)
+    ${whereSql}
+    ORDER BY rp.recorded_at ASC
+    LIMIT 3000`,
+    ...args
+  );
 
   type RouteGroup = {
     routeId: string;

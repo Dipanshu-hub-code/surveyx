@@ -32,13 +32,15 @@ export async function POST(req: Request) {
   }
 
   const data = parsed.data;
-  const db = getDb();
+  const db = await getDb();
   const nowIso = new Date().toISOString();
 
   if (data.action === "STOP_FIELDWORK") {
-    db.prepare(
-      "UPDATE users SET work_status = 'OFF_DUTY', last_seen_at = ? WHERE id = ?"
-    ).run(nowIso, auth.session.userId);
+    await db.run(
+      "UPDATE users SET work_status = 'OFF_DUTY', last_seen_at = ? WHERE id = ?",
+      nowIso,
+      auth.session.userId
+    );
 
     writeAuditLog({
       actorId: auth.session.userId,
@@ -75,9 +77,10 @@ export async function POST(req: Request) {
   let distanceMeters = 0;
 
   if (data.surveyAreaId) {
-    const area = db
-      .prepare("SELECT boundary_geojson FROM survey_areas WHERE id = ?")
-      .get(data.surveyAreaId) as { boundary_geojson: string } | undefined;
+    const area = await db.get<{ boundary_geojson: string }>(
+      "SELECT boundary_geojson FROM survey_areas WHERE id = ?",
+      data.surveyAreaId
+    );
     if (area) {
       const poly = JSON.parse(area.boundary_geojson) as GeoPolygon;
       const pt = { lat: data.latitude, lng: data.longitude };
@@ -86,18 +89,17 @@ export async function POST(req: Request) {
     }
   }
 
-  const policy = db
-    .prepare("SELECT gps_retention_days FROM retention_policies WHERE id = 1")
-    .get() as { gps_retention_days: number } | undefined;
+  const policy = await db.get<{ gps_retention_days: number }>(
+    "SELECT gps_retention_days FROM retention_policies WHERE id = 1"
+  );
   const retentionDays = policy?.gps_retention_days ?? 30;
   const expiresAt = new Date(Date.now() + retentionDays * 86400_000).toISOString();
 
-  db.prepare(
+  await db.run(
     `INSERT INTO surveyor_locations (
       id, surveyor_id, survey_area_id, latitude, longitude, accuracy_meters,
       inside_assigned_zone, distance_to_zone_meters, fieldwork_active, recorded_at, expires_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`
-  ).run(
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
     crypto.randomUUID(),
     auth.session.userId,
     data.surveyAreaId || null,
@@ -110,9 +112,11 @@ export async function POST(req: Request) {
     expiresAt
   );
 
-  db.prepare(
-    "UPDATE users SET work_status = 'ACTIVE', last_seen_at = ? WHERE id = ?"
-  ).run(nowIso, auth.session.userId);
+  await db.run(
+    "UPDATE users SET work_status = 'ACTIVE', last_seen_at = ? WHERE id = ?",
+    nowIso,
+    auth.session.userId
+  );
 
   writeAuditLog({
     actorId: auth.session.userId,
