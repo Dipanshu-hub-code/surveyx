@@ -78,7 +78,7 @@ function HorizontalBarChart({
 }) {
   const max = Math.max(1, ...items.map((i) => i.count));
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+    <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
       <h3 className="text-sm font-bold text-slate-900">{title}</h3>
       {subtitle && <p className="mt-0.5 text-[11px] text-slate-500">{subtitle}</p>}
       <div className="mt-4 space-y-2.5">
@@ -622,7 +622,7 @@ export default function AdminDashboardPage() {
 
       <main className="mx-auto max-w-7xl px-4 py-6 space-y-5">
         {/* Top Navigation Tabs + Exports */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-2 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-2 shadow-xs">
           <div className="flex flex-wrap gap-1">
             {[
               { id: "analytics", label: t(lang, "overview"), icon: BarChart3 },
@@ -682,7 +682,7 @@ export default function AdminDashboardPage() {
 
         {/* Filter Bar (shown on Analytics & Survey Records tabs) */}
         {(tab === "analytics" || tab === "records") && (
-          <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
             <select
               value={districtFilter}
               onChange={(e) => {
@@ -771,7 +771,7 @@ export default function AdminDashboardPage() {
               </div>
             )}
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+              <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
                 <div className="text-xs font-semibold uppercase text-slate-500">
                   Total Demo Responses
                 </div>
@@ -813,37 +813,37 @@ export default function AdminDashboardPage() {
                 title="Party Preference (Sample Demo Only)"
                 subtitle="Not official election predictions or results"
                 items={analytics.charts.byParty}
-                barColor="bg-indigo-700"
+                barColor="bg-indigo-600"
               />
               <HorizontalBarChart
                 title="Responses by Constituency"
                 items={analytics.charts.byConstituency}
-                barColor="bg-blue-800"
+                barColor="bg-sky-600"
               />
               <HorizontalBarChart
                 title="Responses by District"
                 items={analytics.charts.byDistrict}
-                barColor="bg-sky-700"
+                barColor="bg-sky-500"
               />
               <HorizontalBarChart
                 title="Key Local Issues"
                 items={analytics.charts.byIssue}
-                barColor="bg-emerald-700"
+                barColor="bg-emerald-600"
               />
               <HorizontalBarChart
                 title="Respondent Age Range"
                 items={analytics.charts.byAge}
-                barColor="bg-teal-700"
+                barColor="bg-teal-600"
               />
               <HorizontalBarChart
                 title="Respondent Gender"
                 items={analytics.charts.byGender}
-                barColor="bg-slate-700"
+                barColor="bg-slate-600"
               />
             </div>
 
             {/* Surveyor Productivity Table */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
               <h3 className="text-sm font-bold text-slate-900">Surveyor Productivity</h3>
               <div className="mt-3 overflow-x-auto">
                 <table className="w-full text-left text-xs">
@@ -937,7 +937,7 @@ export default function AdminDashboardPage() {
         {/* TAB 2b: Surveyor Route Tracking & History */}
         {tab === "routes" && (
           <section className="space-y-4">
-            <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
               <select
                 value={routeSurveyorFilter}
                 onChange={(e) => {
@@ -1024,7 +1024,7 @@ export default function AdminDashboardPage() {
                   <div className="lg:col-span-2">
                     <RouteHistoryMap route={selectedRoute} />
                   </div>
-                  <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+                  <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
                     <h3 className="text-sm font-bold text-slate-900">
                       Route History ({routesData.length})
                     </h3>
@@ -1111,7 +1111,7 @@ export default function AdminDashboardPage() {
 
         {/* TAB 3: Survey Records & Verification */}
         {tab === "records" && (
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+          <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
             <h2 className="text-base font-bold text-slate-900">
               Individual Survey Records & GPS Verification
             </h2>
@@ -1205,7 +1205,7 @@ export default function AdminDashboardPage() {
           <section className="grid gap-5 lg:grid-cols-2">
             <form
               onSubmit={handleCreateCampaign}
-              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3"
+              className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-3"
             >
               <h3 className="text-sm font-bold text-slate-900">Create Survey Campaign</h3>
               <select
@@ -1242,7 +1242,7 @@ export default function AdminDashboardPage() {
               />
               <button
                 type="submit"
-                className="rounded-lg bg-blue-900 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800"
+                className="rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-700"
               >
                 Create Campaign
               </button>
@@ -1250,7 +1250,7 @@ export default function AdminDashboardPage() {
 
             <form
               onSubmit={handleCreateSurveyor}
-              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3"
+              className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-3"
             >
               <h3 className="text-sm font-bold text-slate-900">Add Authorized Surveyor</h3>
               <div className="grid gap-2 sm:grid-cols-2">
@@ -1296,7 +1296,7 @@ export default function AdminDashboardPage() {
             {/* Add Survey Area with Interactive Map GPS Picker */}
             <form
               onSubmit={handleCreateSurveyArea}
-              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4 lg:col-span-2"
+              className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-4 lg:col-span-2"
             >
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
@@ -1533,7 +1533,7 @@ export default function AdminDashboardPage() {
 
               <button
                 type="submit"
-                className="rounded-lg bg-blue-900 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800"
+                className="rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-700"
               >
                 Create Survey Area from Map GPS
               </button>
@@ -1542,7 +1542,7 @@ export default function AdminDashboardPage() {
             {/* Add Assembly Constituency */}
             <form
               onSubmit={handleCreateConstituency}
-              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3 lg:col-span-2"
+              className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-3 lg:col-span-2"
             >
               <h3 className="text-sm font-bold text-slate-900">
                 Add Assembly Constituency ({manageData.constituencies.length} active)
@@ -1586,7 +1586,7 @@ export default function AdminDashboardPage() {
             </form>
 
             {/* Campaign Questionnaire Builder (Add / Delete Questions for Surveyors) */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4 lg:col-span-2">
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-4 lg:col-span-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-bold text-slate-900">
@@ -1731,7 +1731,7 @@ export default function AdminDashboardPage() {
             </div>
 
             {/* Task Allocation & Assignments */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4 lg:col-span-2">
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4 lg:col-span-2">
               <h3 className="text-sm font-bold text-slate-900">
                 Workforce Task Allocation &amp; Status ({manageData.assignments.length})
               </h3>
@@ -1824,7 +1824,7 @@ export default function AdminDashboardPage() {
               </div>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-2">
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-2">
               <h3 className="text-sm font-bold text-slate-900">
                 Active Campaigns, Areas & Authorized Accounts
               </h3>
@@ -1901,7 +1901,7 @@ export default function AdminDashboardPage() {
 
         {/* TAB 5: Audit Logs */}
         {tab === "audit" && (
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+          <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
             <h2 className="text-base font-bold text-slate-900">Immutable Security Audit Logs</h2>
             <div className="mt-4 overflow-x-auto">
               <table className="w-full text-left text-xs">
@@ -1946,7 +1946,7 @@ export default function AdminDashboardPage() {
 
         {/* TAB 6: Privacy & Data Retention */}
         {tab === "retention" && retention && (
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
+          <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
             <div className="flex items-center gap-2">
               <ShieldCheck className="h-5 w-5 text-blue-900" />
               <h2 className="text-base font-bold text-slate-900">
@@ -1988,7 +1988,7 @@ export default function AdminDashboardPage() {
 
         {/* TAB 7: Field Support Tickets (Structured Issue Review, No Chatbot) */}
         {tab === "tickets" && (
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+          <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
             <div>
               <h2 className="text-base font-bold text-slate-900">
                 Field Support Tickets ({ticketsData.length})

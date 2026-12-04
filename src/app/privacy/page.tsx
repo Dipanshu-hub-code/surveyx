@@ -86,13 +86,13 @@ export default function PrivacyCharterPage() {
       <main className="mx-auto max-w-4xl px-4 py-8">
         <Link
           href="/"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-900 hover:underline"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-700 hover:underline"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           {copy.back}
         </Link>
 
-        <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8">
+        <div className="mt-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
           <h1 className="text-2xl font-bold text-slate-900">
             {t(lang, "privacyLink")}
           </h1>
@@ -132,17 +132,21 @@ export default function PrivacyCharterPage() {
             </div>
           </div>
 
-          <section className="mt-6 rounded-xl border border-blue-200 bg-blue-50/60 p-5">
-            <h2 className="text-sm font-bold text-blue-950">{copy.consentHeader}</h2>
-            <p className="mt-2 text-xs leading-relaxed text-blue-900">
+          <section className="mt-6 rounded-xl border border-sky-200 bg-sky-50/60 p-5">
+            <h2 className="text-sm font-bold text-slate-900">{copy.consentHeader}</h2>
+            <p className="mt-2 text-xs leading-relaxed text-slate-700">
               {t(lang, "respondentConsentText")}
             </p>
-            <p className="mt-2 text-xs leading-relaxed text-blue-900">
+            <p className="mt-2 text-xs leading-relaxed text-slate-700">
               {t(lang, "surveyorConsentText")}
             </p>
           </section>
         </div>
       </main>
+
+      <footer className="mt-8 border-t border-slate-200 bg-white py-4 text-center text-xs text-slate-500">
+        Punjab Civic &amp; Election Research Portal &bull; Privacy &amp; Informed Consent Framework
+      </footer>
     </div>
   );
 }

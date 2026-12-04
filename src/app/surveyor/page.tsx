@@ -547,7 +547,7 @@ export default function SurveyorPage() {
 
       <main className="mx-auto max-w-3xl px-4 py-5 space-y-4">
         {/* Connectivity & Fieldwork Control Card */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+        <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span
@@ -790,7 +790,7 @@ export default function SurveyorPage() {
               />
             )}
 
-            <div className="rounded-2xl border border-slate-200 bg-white p-4">
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
               <h3 className="text-sm font-bold text-slate-900">Your Recent Submissions</h3>
               <div className="mt-3 space-y-2">
                 {recentSurveys.slice(0, 6).map((s) => (
@@ -822,7 +822,7 @@ export default function SurveyorPage() {
 
         {/* TAB 2: Mobile-First Survey Form */}
         {tab === "form" && activeAssignment && (
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+          <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <div>
                 <h2 className="text-base font-bold text-slate-900">{t(lang, "newSurvey")}</h2>
@@ -1049,7 +1049,7 @@ export default function SurveyorPage() {
                       onClick={() => toggleIssue(issue)}
                       className={`rounded-full px-3 py-1.5 text-xs font-medium border transition ${
                         selected
-                          ? "border-blue-900 bg-blue-900 text-white"
+                          ? "border-blue-900 bg-sky-600 text-white"
                           : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
                       }`}
                     >
@@ -1093,7 +1093,7 @@ export default function SurveyorPage() {
                               }
                               className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
                                 active
-                                  ? "border-blue-900 bg-blue-900 text-white"
+                                  ? "border-blue-900 bg-sky-600 text-white"
                                   : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
                               }`}
                             >
@@ -1146,7 +1146,7 @@ export default function SurveyorPage() {
 
         {/* TAB 3: Encrypted Offline Queue */}
         {tab === "queue" && (
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
+          <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-base font-bold text-slate-900">
@@ -1199,7 +1199,7 @@ export default function SurveyorPage() {
           <section className="space-y-4">
             <form
               onSubmit={handleCreateTicket}
-              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-3"
+              className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-3"
             >
               <h2 className="text-base font-bold text-slate-900">Report Field Support Issue</h2>
               <p className="text-xs text-slate-500">
@@ -1241,7 +1241,7 @@ export default function SurveyorPage() {
               </button>
             </form>
 
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-2">
+            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm space-y-2">
               <h3 className="text-sm font-bold text-slate-900">Your Submitted Tickets</h3>
               {tickets.length === 0 ? (
                 <p className="text-xs text-slate-500">No field support tickets submitted yet.</p>

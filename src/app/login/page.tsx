@@ -78,7 +78,7 @@ export default function LoginPage() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="name@punjabsurvey.org"
-                    className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/20"
+                    className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 focus:border-sky-600 focus:outline-none focus:ring-2 focus:ring-sky-600/20"
                   />
                 </div>
               </div>
@@ -95,7 +95,7 @@ export default function LoginPage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••••••"
-                    className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/20"
+                    className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 focus:border-sky-600 focus:outline-none focus:ring-2 focus:ring-sky-600/20"
                   />
                 </div>
               </div>
@@ -103,7 +103,7 @@ export default function LoginPage() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full rounded-lg bg-blue-900 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-blue-800 disabled:opacity-60"
+                className="w-full rounded-lg bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-sky-700 disabled:opacity-60"
               >
                 {loading ? t(lang, "signingIn") : t(lang, "signInBtn")}
               </button>
@@ -111,14 +111,14 @@ export default function LoginPage() {
 
             <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4">
               <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-700">
-                <UserCheck className="h-4 w-4 text-blue-800" />
+                <UserCheck className="h-4 w-4 text-sky-600" />
                 Demo Accounts (Sample Data Only)
               </div>
               <div className="mt-3 grid gap-2 sm:grid-cols-2">
                 <button
                   type="button"
                   onClick={() => fillDemo("admin@punjabsurvey.org", "Admin@Punjab2026!")}
-                  className="rounded-lg border border-slate-300 bg-white p-2.5 text-left text-xs hover:border-blue-600 hover:bg-blue-50/50"
+                  className="rounded-lg border border-slate-300 bg-white p-2.5 text-left text-xs hover:border-sky-600 hover:bg-sky-50/50"
                 >
                   <div className="font-semibold text-slate-900">Admin Dashboard</div>
                   <div className="text-slate-500">admin@punjabsurvey.org</div>
@@ -136,12 +136,12 @@ export default function LoginPage() {
           </div>
 
           <aside className="space-y-4 md:col-span-2">
-            <div className="rounded-2xl border border-blue-200 bg-blue-50/70 p-5">
-              <div className="flex items-center gap-2 text-sm font-bold text-blue-950">
-                <ShieldAlert className="h-4 w-4 text-blue-800" />
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                <ShieldAlert className="h-4 w-4 text-sky-600" />
                 Independent Research Charter
               </div>
-              <ul className="mt-3 space-y-2 text-xs leading-relaxed text-blue-900">
+              <ul className="mt-3 space-y-2 text-xs leading-relaxed text-slate-600">
                 <li>
                   • Supports independent, non-partisan public-opinion & civic research in Punjab.
                 </li>
