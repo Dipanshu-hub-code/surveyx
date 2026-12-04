@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ShieldCheck, LogOut, Globe, FileText } from "lucide-react";
+import { Activity, LogOut, Globe, FileText } from "lucide-react";
 import { Lang, LANG_LABELS, t } from "@/lib/i18n";
 
 interface PortalHeaderProps {
@@ -22,14 +22,14 @@ export function PortalHeader({
   onLogout,
 }: PortalHeaderProps) {
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-200 bg-white shadow-xs">
-      <div className="bg-amber-50 border-b border-amber-200 px-3 py-1.5 text-center text-[11px] font-medium text-amber-900">
+    <header className="sticky top-0 z-30 border-b border-slate-200 bg-white shadow-sm">
+      <div className="border-b border-amber-200 bg-amber-50 px-3 py-1.5 text-center text-[11px] font-medium text-amber-900">
         {t(lang, "demoBanner")}
       </div>
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-900 text-white shadow-xs">
-            <ShieldCheck className="h-5 w-5" />
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-sky-600 text-white shadow-xs">
+            <Activity className="h-5 w-5" />
           </div>
           <div>
             <Link
@@ -43,6 +43,11 @@ export function PortalHeader({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <span className="hidden md:inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-800">
+            <span className="mr-1.5 h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            Operational
+          </span>
+
           <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1">
             <Globe className="ml-1.5 h-3.5 w-3.5 text-slate-500" />
             {(["en", "pa", "hi"] as Lang[]).map((code) => (
@@ -52,7 +57,7 @@ export function PortalHeader({
                 onClick={() => onLangChange(code)}
                 className={`rounded-md px-2 py-1 text-xs font-medium transition ${
                   lang === code
-                    ? "bg-blue-900 text-white shadow-xs"
+                    ? "bg-sky-600 text-white shadow-xs"
                     : "text-slate-600 hover:bg-slate-200"
                 }`}
               >
@@ -65,7 +70,7 @@ export function PortalHeader({
             href="/privacy"
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
           >
-            <FileText className="h-3.5 w-3.5 text-blue-800" />
+            <FileText className="h-3.5 w-3.5 text-sky-600" />
             <span className="hidden sm:inline">{t(lang, "privacyLink")}</span>
           </Link>
 

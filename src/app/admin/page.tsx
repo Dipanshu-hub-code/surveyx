@@ -11,8 +11,11 @@ import {
   FileSpreadsheet,
   FileText,
   History,
+  LifeBuoy,
   Map as MapIcon,
+  RefreshCw,
   Route as RouteIcon,
+  Server,
   Settings,
   ShieldCheck,
   Trash2,
@@ -106,7 +109,7 @@ export default function AdminDashboardPage() {
   const router = useRouter();
   const [lang, setLang] = useState<Lang>("en");
   const [tab, setTab] = useState<
-    "analytics" | "map" | "routes" | "records" | "manage" | "audit" | "retention"
+    "analytics" | "map" | "routes" | "records" | "manage" | "tickets" | "audit" | "retention"
   >("analytics");
 
   const [user, setUser] = useState<{
@@ -144,6 +147,25 @@ export default function AdminDashboardPage() {
   const [routeTaskFilter, setRouteTaskFilter] = useState("");
   const [routeDateFilter, setRouteDateFilter] = useState("");
   const [routeStatusFilter, setRouteStatusFilter] = useState("");
+  const [healthData, setHealthData] = useState<{
+    status: string;
+    database: string;
+    environment: string;
+    version: string;
+    timestamp: string;
+    stats?: {
+      districts: number;
+      constituencies: number;
+      activeCampaigns: number;
+      totalSurveys: number;
+    };
+  } | null>(null);
+  const [healthLoading, setHealthLoading] = useState(false);
+  const [ticketsData, setTicketsData] = useState<Array<Record<string, unknown>>>([]);
+  const [assignSurveyorId, setAssignSurveyorId] = useState("usr-surv-1");
+  const [assignCampaignId, setAssignCampaignId] = useState("camp-pb-2026");
+  const [assignAreaId, setAssignAreaId] = useState("area-asr-1");
+  const [assignTarget, setAssignTarget] = useState(25);
   const [retention, setRetention] = useState<{
     policy: {
       gps_retention_days: number;
@@ -216,7 +238,7 @@ export default function AdminDashboardPage() {
     }
     setUser(me.user);
 
-    const [anRes, mapRes, recRes, mgRes, audRes, retRes, rtRes] = await Promise.all([
+    const [anRes, mapRes, recRes, mgRes, audRes, retRes, rtRes, hlRes, tktRes] = await Promise.all([
       fetch(`/api/admin/analytics?${queryString}`),
       fetch("/api/admin/live-map"),
       fetch(`/api/surveys?${queryString}`),
@@ -224,6 +246,8 @@ export default function AdminDashboardPage() {
       fetch("/api/admin/audit-logs"),
       fetch("/api/admin/retention"),
       fetch(`/api/admin/routes?${routeQueryString}`),
+      fetch("/api/health"),
+      fetch("/api/tickets"),
     ]);
 
     if (anRes.ok) setAnalytics(await anRes.json());
@@ -232,6 +256,8 @@ export default function AdminDashboardPage() {
     if (mgRes.ok) setManageData(await mgRes.json());
     if (audRes.ok) setAuditLogs((await audRes.json()).logs || []);
     if (retRes.ok) setRetention(await retRes.json());
+    if (hlRes.ok) setHealthData(await hlRes.json());
+    if (tktRes.ok) setTicketsData((await tktRes.json()).tickets || []);
     if (rtRes.ok) {
       const rJson = await rtRes.json();
       const rList = (rJson.routes || []) as RouteSessionItem[];
@@ -522,6 +548,69 @@ export default function AdminDashboardPage() {
     }
   }
 
+  async function handleRefreshHealth() {
+    setHealthLoading(true);
+    try {
+      const res = await fetch("/api/health");
+      if (res.ok) setHealthData(await res.json());
+    } finally {
+      setHealthLoading(false);
+    }
+  }
+
+  async function handleCreateAssignment(e: React.FormEvent) {
+    e.preventDefault();
+    const res = await fetch("/api/admin/manage", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        type: "assignment",
+        surveyorId: assignSurveyorId,
+        campaignId: assignCampaignId,
+        surveyAreaId: assignAreaId,
+        targetSurveys: assignTarget,
+      }),
+    });
+    const data = await res.json();
+    setActionMsg(res.ok ? "Task assigned to surveyor." : data.error);
+    if (res.ok) loadAll();
+  }
+
+  async function handleUpdateAssignmentStatus(
+    assignmentId: string,
+    status: "ASSIGNED" | "IN_PROGRESS" | "COMPLETED"
+  ) {
+    const res = await fetch("/api/admin/manage", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "UPDATE_ASSIGNMENT_STATUS",
+        assignmentId,
+        status,
+      }),
+    });
+    if (res.ok) {
+      setActionMsg(`Task updated to ${status}.`);
+      loadAll();
+    }
+  }
+
+  async function handleUpdateTicket(
+    id: string,
+    status: "OPEN" | "IN_REVIEW" | "RESOLVED",
+    adminNote?: string
+  ) {
+    const res = await fetch("/api/tickets", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, status, adminNote }),
+    });
+    if (res.ok) {
+      setActionMsg(`Support ticket marked ${status}.`);
+      loadAll();
+    }
+  }
+
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
     router.push("/login");
@@ -541,6 +630,7 @@ export default function AdminDashboardPage() {
               { id: "routes", label: "Route Tracking", icon: RouteIcon },
               { id: "records", label: t(lang, "records"), icon: Database },
               { id: "manage", label: t(lang, "management"), icon: Users },
+              { id: "tickets", label: `Support Tickets (${ticketsData.length})`, icon: LifeBuoy },
               { id: "audit", label: t(lang, "auditLogs"), icon: History },
               { id: "retention", label: t(lang, "privacySettings"), icon: Settings },
             ].map((item) => {
@@ -552,7 +642,7 @@ export default function AdminDashboardPage() {
                   onClick={() => setTab(item.id as typeof tab)}
                   className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
                     tab === item.id
-                      ? "bg-blue-900 text-white shadow-xs"
+                      ? "bg-sky-600 text-white shadow-sm"
                       : "text-slate-700 hover:bg-slate-100"
                   }`}
                 >
@@ -651,6 +741,35 @@ export default function AdminDashboardPage() {
         {/* TAB 1: Analytics */}
         {tab === "analytics" && analytics && (
           <section className="space-y-5">
+            {healthData && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+                <div className="flex items-center gap-3 text-xs">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+                    <Server className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <div className="font-semibold text-slate-900">
+                      System Health: {healthData.status.toUpperCase()} • DB: {healthData.database}
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      Env: {healthData.environment} • v{healthData.version} •{" "}
+                      {healthData.stats?.districts ?? 23} Districts /{" "}
+                      {healthData.stats?.constituencies ?? 117} Constituencies • Verified{" "}
+                      {new Date(healthData.timestamp).toLocaleTimeString()}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleRefreshHealth}
+                  disabled={healthLoading}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${healthLoading ? "animate-spin" : ""}`} />
+                  Refresh Health
+                </button>
+              </div>
+            )}
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
                 <div className="text-xs font-semibold uppercase text-slate-500">
@@ -1611,6 +1730,100 @@ export default function AdminDashboardPage() {
               </form>
             </div>
 
+            {/* Task Allocation & Assignments */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4 lg:col-span-2">
+              <h3 className="text-sm font-bold text-slate-900">
+                Workforce Task Allocation &amp; Status ({manageData.assignments.length})
+              </h3>
+              <form
+                onSubmit={handleCreateAssignment}
+                className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-5"
+              >
+                <select
+                  value={assignSurveyorId}
+                  onChange={(e) => setAssignSurveyorId(e.target.value)}
+                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
+                >
+                  {manageData.users
+                    .filter((u) => u.role === "SURVEYOR")
+                    .map((u) => (
+                      <option key={String(u.id)} value={String(u.id)}>
+                        {String(u.full_name)} ({String(u.employee_code)})
+                      </option>
+                    ))}
+                </select>
+                <select
+                  value={assignCampaignId}
+                  onChange={(e) => setAssignCampaignId(e.target.value)}
+                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
+                >
+                  {manageData.campaigns.map((c) => (
+                    <option key={String(c.id)} value={String(c.id)}>
+                      {String(c.title_en)}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={assignAreaId}
+                  onChange={(e) => setAssignAreaId(e.target.value)}
+                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
+                >
+                  {manageData.areas.map((a) => (
+                    <option key={String(a.id)} value={String(a.id)}>
+                      {String(a.name_en)} ({String(a.code)})
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  min={1}
+                  max={500}
+                  value={assignTarget}
+                  onChange={(e) => setAssignTarget(Number(e.target.value))}
+                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
+                />
+                <button
+                  type="submit"
+                  className="rounded-lg bg-sky-600 px-3 py-2 text-xs font-semibold text-white hover:bg-sky-700"
+                >
+                  Assign Task
+                </button>
+              </form>
+
+              <div className="grid gap-2 md:grid-cols-2">
+                {manageData.assignments.map((asgn) => (
+                  <div
+                    key={String(asgn.id)}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs"
+                  >
+                    <div>
+                      <div className="font-semibold text-slate-900">
+                        {String(asgn.surveyor_name)} • {String(asgn.area_name)}
+                      </div>
+                      <div className="text-slate-500">
+                        {String(asgn.campaign_title)} • Target: {String(asgn.target_surveys)} •{" "}
+                        {String(asgn.assigned_date)}
+                      </div>
+                    </div>
+                    <select
+                      value={String(asgn.status)}
+                      onChange={(e) =>
+                        handleUpdateAssignmentStatus(
+                          String(asgn.id),
+                          e.target.value as "ASSIGNED" | "IN_PROGRESS" | "COMPLETED"
+                        )
+                      }
+                      className="rounded border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold"
+                    >
+                      <option value="ASSIGNED">ASSIGNED</option>
+                      <option value="IN_PROGRESS">IN_PROGRESS</option>
+                      <option value="COMPLETED">COMPLETED</option>
+                    </select>
+                  </div>
+                ))}
+              </div>
+            </div>
+
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-2">
               <h3 className="text-sm font-bold text-slate-900">
                 Active Campaigns, Areas & Authorized Accounts
@@ -1772,7 +1985,94 @@ export default function AdminDashboardPage() {
             </button>
           </section>
         )}
+
+        {/* TAB 7: Field Support Tickets (Structured Issue Review, No Chatbot) */}
+        {tab === "tickets" && (
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">
+                Field Support Tickets ({ticketsData.length})
+              </h2>
+              <p className="text-xs text-slate-500">
+                Structured field issues escalated by surveyors (GPS, boundary, form, or sync).
+              </p>
+            </div>
+            {ticketsData.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-xs text-slate-500">
+                No support tickets logged.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {ticketsData.map((tk) => (
+                  <div
+                    key={String(tk.id)}
+                    className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="font-mono font-bold text-slate-900">
+                          {String(tk.ticket_uid)}
+                        </span>{" "}
+                        • <span className="font-semibold">{String(tk.subject)}</span>
+                        <div className="mt-0.5 text-[11px] text-slate-500">
+                          {String(tk.surveyor_name)} ({String(tk.surveyor_code)}) • Category:{" "}
+                          {String(tk.category)}
+                          {tk.area_name ? ` • Zone: ${String(tk.area_name)}` : ""}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                            tk.status === "RESOLVED"
+                              ? "bg-emerald-100 text-emerald-800"
+                              : tk.status === "IN_REVIEW"
+                                ? "bg-amber-100 text-amber-800"
+                                : "bg-sky-100 text-sky-800"
+                          }`}
+                        >
+                          {String(tk.status)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleUpdateTicket(String(tk.id), "IN_REVIEW", "Assigned for review")
+                          }
+                          className="rounded border border-amber-300 bg-white px-2 py-1 text-[11px] font-semibold text-amber-800 hover:bg-amber-50"
+                        >
+                          In Review
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleUpdateTicket(
+                              String(tk.id),
+                              "RESOLVED",
+                              "Resolved by Admin"
+                            )
+                          }
+                          className="rounded border border-emerald-300 bg-white px-2 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-50"
+                        >
+                          Resolve
+                        </button>
+                      </div>
+                    </div>
+                    <p className="mt-2 text-slate-700">{String(tk.description)}</p>
+                    {Boolean(tk.admin_note) && (
+                      <p className="mt-1.5 rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] text-slate-600">
+                        <strong>Admin Note:</strong> {String(tk.admin_note)}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
       </main>
+
+      <footer className="mt-8 border-t border-slate-200 bg-white py-4 text-center text-xs text-slate-500">
+        Punjab Civic &amp; Election Research Portal &bull; Independent Survey Management &amp; Workforce Tracking
+      </footer>
     </div>
   );
 }

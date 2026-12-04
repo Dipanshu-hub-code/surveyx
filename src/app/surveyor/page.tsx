@@ -7,6 +7,7 @@ import {
   ClipboardList,
   CloudOff,
   Compass,
+  LifeBuoy,
   MapPin,
   Navigation,
   Play,
@@ -32,6 +33,7 @@ import {
 
 interface AssignmentItem {
   assignment_id: string;
+  assignment_status?: string;
   assigned_date: string;
   target_surveys: number;
   completed_count: number;
@@ -85,7 +87,11 @@ const PARTIES = [
 export default function SurveyorPage() {
   const router = useRouter();
   const [lang, setLang] = useState<Lang>("en");
-  const [tab, setTab] = useState<"zones" | "form" | "queue">("zones");
+  const [tab, setTab] = useState<"zones" | "form" | "queue" | "tickets">("zones");
+  const [tickets, setTickets] = useState<Array<Record<string, unknown>>>([]);
+  const [ticketCategory, setTicketCategory] = useState("GPS_SIGNAL");
+  const [ticketSubject, setTicketSubject] = useState("");
+  const [ticketDesc, setTicketDesc] = useState("");
   const [user, setUser] = useState<{
     id: string;
     fullName: string;
@@ -144,7 +150,10 @@ export default function SurveyorPage() {
       setFieldworkConsent(true);
     }
 
-    const wsRes = await fetch("/api/surveyor/workspace");
+    const [wsRes, tktRes] = await Promise.all([
+      fetch("/api/surveyor/workspace"),
+      fetch("/api/tickets"),
+    ]);
     if (wsRes.ok) {
       const ws = await wsRes.json();
       setAssignments(ws.assignments || []);
@@ -153,6 +162,9 @@ export default function SurveyorPage() {
         setSelectedAreaId(ws.assignments[0].area_id);
         setVillageOrWard(ws.assignments[0].village_or_ward);
       }
+    }
+    if (tktRes.ok) {
+      setTickets((await tktRes.json()).tickets || []);
     }
   }, [router, selectedAreaId]);
 
@@ -484,6 +496,41 @@ export default function SurveyorPage() {
     }
   }
 
+  async function handleCompleteTask(assignmentId: string) {
+    const res = await fetch("/api/surveyor/workspace", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ assignmentId, status: "COMPLETED" }),
+    });
+    if (res.ok) {
+      setStatusMsg("Assigned task marked as COMPLETED.");
+      loadWorkspace();
+    }
+  }
+
+  async function handleCreateTicket(e: React.FormEvent) {
+    e.preventDefault();
+    const res = await fetch("/api/tickets", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        category: ticketCategory,
+        subject: ticketSubject,
+        description: ticketDesc,
+        surveyAreaId: activeAssignment?.area_id,
+      }),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      setTicketSubject("");
+      setTicketDesc("");
+      setStatusMsg(`Field support ticket ${data.ticketUid} submitted.`);
+      loadWorkspace();
+    } else {
+      setStatusMsg(data.error || "Failed to submit ticket");
+    }
+  }
+
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
     router.push("/login");
@@ -620,36 +667,46 @@ export default function SurveyorPage() {
         </section>
 
         {/* Mobile Tab Switcher */}
-        <div className="grid grid-cols-3 gap-2 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xs">
+        <div className="grid grid-cols-4 gap-1.5 rounded-xl border border-slate-200 bg-white p-1.5 shadow-sm">
           <button
             type="button"
             onClick={() => setTab("zones")}
-            className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition ${
-              tab === "zones" ? "bg-blue-900 text-white" : "text-slate-700 hover:bg-slate-100"
+            className={`flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-semibold transition ${
+              tab === "zones" ? "bg-sky-600 text-white shadow-xs" : "text-slate-700 hover:bg-slate-100"
             }`}
           >
-            <MapPin className="h-4 w-4" />
-            {t(lang, "assignedAreas")}
+            <MapPin className="h-3.5 w-3.5" />
+            <span className="truncate">{t(lang, "assignedAreas")}</span>
           </button>
           <button
             type="button"
             onClick={() => setTab("form")}
-            className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition ${
-              tab === "form" ? "bg-blue-900 text-white" : "text-slate-700 hover:bg-slate-100"
+            className={`flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-semibold transition ${
+              tab === "form" ? "bg-sky-600 text-white shadow-xs" : "text-slate-700 hover:bg-slate-100"
             }`}
           >
-            <ClipboardList className="h-4 w-4" />
-            {t(lang, "newSurvey")}
+            <ClipboardList className="h-3.5 w-3.5" />
+            <span className="truncate">{t(lang, "newSurvey")}</span>
           </button>
           <button
             type="button"
             onClick={() => setTab("queue")}
-            className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition ${
-              tab === "queue" ? "bg-blue-900 text-white" : "text-slate-700 hover:bg-slate-100"
+            className={`flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-semibold transition ${
+              tab === "queue" ? "bg-sky-600 text-white shadow-xs" : "text-slate-700 hover:bg-slate-100"
             }`}
           >
-            <CloudOff className="h-4 w-4" />
-            {t(lang, "offlineQueue")} ({queue.length})
+            <CloudOff className="h-3.5 w-3.5" />
+            <span className="truncate">Queue ({queue.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("tickets")}
+            className={`flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-semibold transition ${
+              tab === "tickets" ? "bg-sky-600 text-white shadow-xs" : "text-slate-700 hover:bg-slate-100"
+            }`}
+          >
+            <LifeBuoy className="h-3.5 w-3.5" />
+            <span className="truncate">Issues ({tickets.length})</span>
           </button>
         </div>
 
@@ -685,11 +742,27 @@ export default function SurveyorPage() {
                       Code: {a.area_code} • {a.campaign_title_en}
                     </p>
                   </div>
-                  <div className="rounded-lg bg-white px-3 py-1.5 text-right border border-slate-200">
-                    <div className="text-sm font-bold text-slate-900">
-                      {a.completed_count} / {a.target_surveys}
+                  <div className="flex flex-col items-end gap-1.5">
+                    <div className="rounded-lg bg-white px-3 py-1.5 text-right border border-slate-200">
+                      <div className="text-sm font-bold text-slate-900">
+                        {a.completed_count} / {a.target_surveys}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        Target • {a.assignment_status}
+                      </div>
                     </div>
-                    <div className="text-[11px] text-slate-500">Daily Target</div>
+                    {a.assignment_status !== "COMPLETED" && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleCompleteTask(a.assignment_id);
+                        }}
+                        className="rounded-md border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                      >
+                        Mark Task Completed
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1120,7 +1193,97 @@ export default function SurveyorPage() {
             )}
           </section>
         )}
+
+        {/* TAB 4: Field Support Tickets (Structured Issue Reporting, No Chatbot) */}
+        {tab === "tickets" && (
+          <section className="space-y-4">
+            <form
+              onSubmit={handleCreateTicket}
+              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-3"
+            >
+              <h2 className="text-base font-bold text-slate-900">Report Field Support Issue</h2>
+              <p className="text-xs text-slate-500">
+                Log GPS, zone boundary, or device sync issues for Admin review.
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <select
+                  value={ticketCategory}
+                  onChange={(e) => setTicketCategory(e.target.value)}
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                >
+                  <option value="GPS_SIGNAL">GPS Signal / Accuracy Issue</option>
+                  <option value="ZONE_BOUNDARY">Zone Boundary / Road Detour</option>
+                  <option value="FORM_ISSUE">Questionnaire / Form Issue</option>
+                  <option value="DEVICE_SYNC">Offline Sync Issue</option>
+                  <option value="OTHER">Other Field Issue</option>
+                </select>
+                <input
+                  required
+                  placeholder="Short Subject"
+                  value={ticketSubject}
+                  onChange={(e) => setTicketSubject(e.target.value)}
+                  className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                />
+              </div>
+              <textarea
+                required
+                rows={3}
+                placeholder="Describe the field issue (do not include respondent PII)."
+                value={ticketDesc}
+                onChange={(e) => setTicketDesc(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              />
+              <button
+                type="submit"
+                className="rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-700"
+              >
+                Submit Support Ticket
+              </button>
+            </form>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-2">
+              <h3 className="text-sm font-bold text-slate-900">Your Submitted Tickets</h3>
+              {tickets.length === 0 ? (
+                <p className="text-xs text-slate-500">No field support tickets submitted yet.</p>
+              ) : (
+                tickets.map((tk) => (
+                  <div
+                    key={String(tk.id)}
+                    className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono font-bold text-slate-900">
+                        {String(tk.ticket_uid)} • {String(tk.subject)}
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          tk.status === "RESOLVED"
+                            ? "bg-emerald-100 text-emerald-800"
+                            : tk.status === "IN_REVIEW"
+                              ? "bg-amber-100 text-amber-800"
+                              : "bg-sky-100 text-sky-800"
+                        }`}
+                      >
+                        {String(tk.status)}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-slate-600">{String(tk.description)}</p>
+                    {Boolean(tk.admin_note) && (
+                      <p className="mt-1 rounded bg-white px-2 py-1 text-[11px] text-slate-700 border border-slate-200">
+                        <strong>Admin Note:</strong> {String(tk.admin_note)}
+                      </p>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          </section>
+        )}
       </main>
+
+      <footer className="mt-8 border-t border-slate-200 bg-white py-3 text-center text-xs text-slate-500">
+        Punjab Civic &amp; Election Research Portal &bull; Authorized Fieldwork &amp; Route Verification
+      </footer>
     </div>
   );
 }

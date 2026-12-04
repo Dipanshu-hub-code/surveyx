@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import { requireRole } from "@/lib/auth";
-import { getDb } from "@/lib/db";
+import { z } from "zod";
+import { getClientIp, requireRole } from "@/lib/auth";
+import { getDb, writeAuditLog } from "@/lib/db";
 
 export async function GET() {
   const auth = await requireRole(["SURVEYOR", "SUPERVISOR", "ADMIN"]);
@@ -95,4 +96,44 @@ export async function GET() {
     })),
     recentOwnSurveys: ownSurveys,
   });
+}
+
+const TaskStatusSchema = z.object({
+  assignmentId: z.string().min(1),
+  status: z.enum(["IN_PROGRESS", "COMPLETED"]),
+});
+
+export async function PATCH(req: Request) {
+  const auth = await requireRole(["SURVEYOR", "SUPERVISOR", "ADMIN"]);
+  if ("error" in auth) return auth.error;
+
+  const ip = await getClientIp();
+  const body = await req.json().catch(() => null);
+  const parsed = TaskStatusSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Invalid task status payload" }, { status: 400 });
+  }
+
+  const db = getDb();
+  const res = db
+    .prepare(
+      "UPDATE surveyor_assignments SET status = ? WHERE id = ? AND surveyor_id = ?"
+    )
+    .run(parsed.data.status, parsed.data.assignmentId, auth.session.userId);
+
+  if (res.changes === 0) {
+    return NextResponse.json({ error: "Assigned task not found" }, { status: 404 });
+  }
+
+  writeAuditLog({
+    actorId: auth.session.userId,
+    actorRole: auth.session.role,
+    action: "TASK_STATUS_UPDATED",
+    targetType: "surveyor_assignment",
+    targetId: parsed.data.assignmentId,
+    details: { status: parsed.data.status },
+    ipAddress: ip,
+  });
+
+  return NextResponse.json({ ok: true });
 }

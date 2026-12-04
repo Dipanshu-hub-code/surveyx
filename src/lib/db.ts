@@ -194,6 +194,20 @@ function initSchema(db: DatabaseSync) {
 
     CREATE INDEX IF NOT EXISTS idx_route_points_surveyor_task
       ON route_points (surveyor_id, assignment_id, recorded_at ASC);
+
+    CREATE TABLE IF NOT EXISTS support_tickets (
+      id TEXT PRIMARY KEY,
+      ticket_uid TEXT UNIQUE NOT NULL,
+      surveyor_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      survey_area_id TEXT REFERENCES survey_areas(id) ON DELETE SET NULL,
+      category TEXT NOT NULL,
+      subject TEXT NOT NULL,
+      description TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'IN_REVIEW', 'RESOLVED')),
+      admin_note TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
   `);
 
   // Safe migration for existing DBs
@@ -634,6 +648,45 @@ export function ensurePunjabGeography(db: DatabaseSync) {
         );
       });
     });
+  }
+
+  // Seed sample field support tickets if empty
+  const tktCount = db.prepare("SELECT COUNT(*) as cnt FROM support_tickets").get() as {
+    cnt: number;
+  };
+  if (tktCount.cnt === 0) {
+    const nowIso = new Date().toISOString();
+    const insTkt = db.prepare(
+      `INSERT OR IGNORE INTO support_tickets (
+        id, ticket_uid, surveyor_id, survey_area_id, category, subject, description, status, admin_note, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+    insTkt.run(
+      "tkt-demo-1",
+      "TKT-10421",
+      "usr-surv-2",
+      "area-ldh-1",
+      "GPS_SIGNAL",
+      "Weak indoor GPS accuracy near Sarabha Nagar market",
+      "One survey flagged LOW_ACCURACY (±145m) inside covered market lane.",
+      "IN_REVIEW",
+      "Supervisor notified; outdoor verification recommended.",
+      nowIso,
+      nowIso
+    );
+    insTkt.run(
+      "tkt-demo-2",
+      "TKT-10422",
+      "usr-surv-3",
+      "area-jal-1",
+      "ZONE_BOUNDARY",
+      "Road diversion outside Jamsher Khas boundary",
+      "Temporary route detour moved 2 pings outside the northern boundary.",
+      "OPEN",
+      null,
+      nowIso,
+      nowIso
+    );
   }
 }
 

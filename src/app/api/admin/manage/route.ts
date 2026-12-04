@@ -350,6 +350,11 @@ const QuestionPatchSchema = z.discriminatedUnion("action", [
     campaignId: z.string().min(1),
     questionId: z.string().min(1),
   }),
+  z.object({
+    action: z.literal("UPDATE_ASSIGNMENT_STATUS"),
+    assignmentId: z.string().min(1),
+    status: z.enum(["ASSIGNED", "IN_PROGRESS", "COMPLETED"]),
+  }),
 ]);
 
 export async function PATCH(req: Request) {
@@ -360,10 +365,30 @@ export async function PATCH(req: Request) {
   const body = await req.json().catch(() => null);
   const parsed = QuestionPatchSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid question payload" }, { status: 400 });
+    return NextResponse.json({ error: "Invalid management update payload" }, { status: 400 });
   }
 
   const db = getDb();
+
+  if (parsed.data.action === "UPDATE_ASSIGNMENT_STATUS") {
+    const res = db
+      .prepare("UPDATE surveyor_assignments SET status = ? WHERE id = ?")
+      .run(parsed.data.status, parsed.data.assignmentId);
+    if (res.changes === 0) {
+      return NextResponse.json({ error: "Assignment not found" }, { status: 404 });
+    }
+    writeAuditLog({
+      actorId: auth.session.userId,
+      actorRole: auth.session.role,
+      action: "ASSIGNMENT_STATUS_UPDATED",
+      targetType: "surveyor_assignment",
+      targetId: parsed.data.assignmentId,
+      details: { status: parsed.data.status },
+      ipAddress: ip,
+    });
+    return NextResponse.json({ ok: true });
+  }
+
   const camp = db
     .prepare("SELECT id, questionnaire_json FROM campaigns WHERE id = ?")
     .get(parsed.data.campaignId) as { id: string; questionnaire_json: string } | undefined;
