@@ -1,7 +1,8 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Activity, LogOut, Globe, FileText } from "lucide-react";
+import { Activity, LogOut, Globe, FileText, Moon, Sun } from "lucide-react";
 import { Lang, LANG_LABELS, t } from "@/lib/i18n";
 
 interface PortalHeaderProps {
@@ -21,6 +22,22 @@ export function PortalHeader({
   user,
   onLogout,
 }: PortalHeaderProps) {
+  const [darkMode, setDarkMode] = useState(false);
+
+  useEffect(() => {
+    const saved = localStorage.getItem("pb_survey_theme");
+    const isDark = saved === "dark";
+    setDarkMode(isDark);
+    document.documentElement.classList.toggle("dark", isDark);
+  }, []);
+
+  function toggleTheme() {
+    const next = !darkMode;
+    setDarkMode(next);
+    document.documentElement.classList.toggle("dark", next);
+    localStorage.setItem("pb_survey_theme", next ? "dark" : "light");
+  }
+
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white shadow-sm">
       <div className="border-b border-amber-200 bg-amber-50 px-3 py-1.5 text-center text-[11px] font-medium text-amber-900">
@@ -48,6 +65,26 @@ export function PortalHeader({
             Operational
           </span>
 
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={darkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
+            title={darkMode ? "Light Mode" : "Dark Mode"}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+          >
+            {darkMode ? (
+              <>
+                <Sun className="h-3.5 w-3.5 text-amber-400" />
+                <span className="hidden sm:inline">Light</span>
+              </>
+            ) : (
+              <>
+                <Moon className="h-3.5 w-3.5 text-slate-600" />
+                <span className="hidden sm:inline">Dark</span>
+              </>
+            )}
+          </button>
+
           <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1">
             <Globe className="ml-1.5 h-3.5 w-3.5 text-slate-500" />
             {(["en", "pa", "hi"] as Lang[]).map((code) => (
@@ -58,7 +95,7 @@ export function PortalHeader({
                 className={`rounded-md px-2 py-1 text-xs font-medium transition ${
                   lang === code
                     ? "bg-sky-600 text-white shadow-xs"
-                    : "text-slate-600 hover:bg-slate-200"
+                    : "text-slate-700 hover:bg-slate-200"
                 }`}
               >
                 {LANG_LABELS[code]}
