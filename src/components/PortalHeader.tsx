@@ -105,6 +105,8 @@ export function PortalHeader({
 
           <Link
             href="/privacy"
+            aria-label={t(lang, "privacyLink")}
+            title={t(lang, "privacyLink")}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
           >
             <FileText className="h-3.5 w-3.5 text-sky-600" />
@@ -123,6 +125,8 @@ export function PortalHeader({
                 <button
                   type="button"
                   onClick={onLogout}
+                  aria-label={t(lang, "logout")}
+                  title={t(lang, "logout")}
                   className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50"
                 >
                   <LogOut className="h-3.5 w-3.5" />

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
@@ -29,6 +30,7 @@ import {
 } from "@/components/LiveSurveyMap";
 import { RouteHistoryMap, RouteSessionItem } from "@/components/RouteHistoryMap";
 import { AreaPickerMap } from "@/components/AreaPickerMap";
+import { AnalyticsDashboard } from "@/components/AnalyticsDashboard";
 import { PortalHeader } from "@/components/PortalHeader";
 import { Lang, t } from "@/lib/i18n";
 
@@ -233,13 +235,17 @@ export default function AdminDashboardPage() {
     }
     const me = await meRes.json();
     if (me.user.role === "SURVEYOR") {
-      router.push("/surveyor");
+      router.replace("/surveyor");
       return;
+    }
+    const isAdmin = me.user.role === "ADMIN";
+    if (!isAdmin) {
+      setTab((prev) => (prev === "analytics" ? "map" : prev));
     }
     setUser(me.user);
 
     const [anRes, mapRes, recRes, mgRes, audRes, retRes, rtRes, hlRes, tktRes] = await Promise.all([
-      fetch(`/api/admin/analytics?${queryString}`),
+      isAdmin ? fetch(`/api/admin/analytics?${queryString}`) : Promise.resolve(null),
       fetch("/api/admin/live-map"),
       fetch(`/api/surveys?${queryString}`),
       fetch("/api/admin/manage"),
@@ -250,7 +256,7 @@ export default function AdminDashboardPage() {
       fetch("/api/tickets"),
     ]);
 
-    if (anRes.ok) setAnalytics(await anRes.json());
+    if (anRes && anRes.ok) setAnalytics(await anRes.json());
     if (mapRes.ok) setMapData(await mapRes.json());
     if (recRes.ok) setRecords((await recRes.json()).records || []);
     if (mgRes.ok) setManageData(await mgRes.json());
@@ -621,11 +627,20 @@ export default function AdminDashboardPage() {
       <PortalHeader lang={lang} onLangChange={setLang} user={user} onLogout={handleLogout} />
 
       <main className="mx-auto max-w-7xl px-4 py-6 space-y-5">
+        <h1 className="sr-only">Punjab Civic &amp; Election Admin Control Center</h1>
+        {!user ? (
+          <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500 shadow-xs">
+            Verifying administrator permissions...
+          </div>
+        ) : (
+          <>
         {/* Top Navigation Tabs + Exports */}
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-2 shadow-xs">
           <div className="flex flex-wrap gap-1">
             {[
-              { id: "analytics", label: t(lang, "overview"), icon: BarChart3 },
+              ...(user?.role === "ADMIN"
+                ? [{ id: "analytics", label: t(lang, "overview"), icon: BarChart3 }]
+                : []),
               { id: "map", label: t(lang, "liveMap"), icon: MapIcon },
               { id: "routes", label: "Route Tracking", icon: RouteIcon },
               { id: "records", label: t(lang, "records"), icon: Database },
@@ -680,10 +695,11 @@ export default function AdminDashboardPage() {
           </div>
         </div>
 
-        {/* Filter Bar (shown on Analytics & Survey Records tabs) */}
-        {(tab === "analytics" || tab === "records") && (
+        {/* Filter Bar (shown on Survey Records tab) */}
+        {tab === "records" && (
           <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
             <select
+              aria-label="Filter by District"
               value={districtFilter}
               onChange={(e) => {
                 setDistrictFilter(e.target.value);
@@ -699,6 +715,7 @@ export default function AdminDashboardPage() {
               ))}
             </select>
             <select
+              aria-label="Filter by Constituency"
               value={constituencyFilter}
               onChange={(e) => setConstituencyFilter(e.target.value)}
               className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium"
@@ -715,6 +732,7 @@ export default function AdminDashboardPage() {
                 ))}
             </select>
             <select
+              aria-label="Filter by Verification Status"
               value={verificationFilter}
               onChange={(e) => setVerificationFilter(e.target.value)}
               className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium"
@@ -738,8 +756,8 @@ export default function AdminDashboardPage() {
           </div>
         )}
 
-        {/* TAB 1: Analytics */}
-        {tab === "analytics" && analytics && (
+        {/* TAB 1: Admin-Only Analytics Dashboard */}
+        {tab === "analytics" && user?.role === "ADMIN" && (
           <section className="space-y-5">
             {healthData && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
@@ -759,129 +777,43 @@ export default function AdminDashboardPage() {
                     </div>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleRefreshHealth}
-                  disabled={healthLoading}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${healthLoading ? "animate-spin" : ""}`} />
-                  Refresh Health
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    href="/admin/analytics"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50/60 px-2.5 py-1.5 text-xs font-semibold text-sky-800 hover:bg-sky-100"
+                  >
+                    <BarChart3 className="h-3.5 w-3.5" />
+                    Dedicated Analytics View
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={handleRefreshHealth}
+                    disabled={healthLoading}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${healthLoading ? "animate-spin" : ""}`} />
+                    Refresh Health
+                  </button>
+                </div>
               </div>
             )}
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-                <div className="text-xs font-semibold uppercase text-slate-500">
-                  Total Demo Responses
-                </div>
-                <div className="mt-2 text-3xl font-bold text-slate-900">
-                  {analytics.summary.totalSurveys}
-                </div>
-              </div>
-              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-5 shadow-xs">
-                <div className="text-xs font-semibold uppercase text-emerald-800">
-                  GPS Verified Inside Zone
-                </div>
-                <div className="mt-2 text-3xl font-bold text-emerald-900">
-                  {analytics.summary.verifiedSurveys}
-                </div>
-              </div>
-              <div className="rounded-2xl border border-rose-200 bg-rose-50/50 p-5 shadow-xs">
-                <div className="text-xs font-semibold uppercase text-rose-800">
-                  Flagged / Outside Zone
-                </div>
-                <div className="mt-2 text-3xl font-bold text-rose-900">
-                  {analytics.summary.flaggedSurveys}
-                </div>
-              </div>
-              <div className="rounded-2xl border border-amber-200 bg-amber-50/50 p-5 shadow-xs">
-                <div className="text-xs font-semibold uppercase text-amber-800">
-                  Undecided Voters (Sample)
-                </div>
-                <div className="mt-2 text-3xl font-bold text-amber-900">
-                  {analytics.summary.undecidedVoters}{" "}
-                  <span className="text-base font-medium">
-                    ({analytics.summary.undecidedPct}%)
-                  </span>
-                </div>
-              </div>
-            </div>
 
-            <div className="grid gap-5 lg:grid-cols-3">
-              <HorizontalBarChart
-                title="Party Preference (Sample Demo Only)"
-                subtitle="Not official election predictions or results"
-                items={analytics.charts.byParty}
-                barColor="bg-indigo-600"
-              />
-              <HorizontalBarChart
-                title="Responses by Constituency"
-                items={analytics.charts.byConstituency}
-                barColor="bg-sky-600"
-              />
-              <HorizontalBarChart
-                title="Responses by District"
-                items={analytics.charts.byDistrict}
-                barColor="bg-sky-500"
-              />
-              <HorizontalBarChart
-                title="Key Local Issues"
-                items={analytics.charts.byIssue}
-                barColor="bg-emerald-600"
-              />
-              <HorizontalBarChart
-                title="Respondent Age Range"
-                items={analytics.charts.byAge}
-                barColor="bg-teal-600"
-              />
-              <HorizontalBarChart
-                title="Respondent Gender"
-                items={analytics.charts.byGender}
-                barColor="bg-slate-600"
-              />
-            </div>
-
-            {/* Surveyor Productivity Table */}
-            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-              <h3 className="text-sm font-bold text-slate-900">Surveyor Productivity</h3>
-              <div className="mt-3 overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-200 text-slate-500">
-                    <tr>
-                      <th className="py-2 pr-4">Code</th>
-                      <th className="py-2 pr-4">Surveyor</th>
-                      <th className="py-2 pr-4">Work Status</th>
-                      <th className="py-2 pr-4">Total Surveys</th>
-                      <th className="py-2 pr-4">Verified</th>
-                      <th className="py-2 pr-4">Flagged</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {analytics.surveyorProductivity.map((sp) => (
-                      <tr key={sp.id}>
-                        <td className="py-2.5 pr-4 font-mono">{sp.code}</td>
-                        <td className="py-2.5 pr-4 font-semibold text-slate-900">{sp.name}</td>
-                        <td className="py-2.5 pr-4">
-                          <span
-                            className={`rounded-full px-2 py-0.5 font-semibold ${
-                              sp.workStatus === "ACTIVE"
-                                ? "bg-emerald-100 text-emerald-800"
-                                : "bg-slate-100 text-slate-700"
-                            }`}
-                          >
-                            {sp.workStatus}
-                          </span>
-                        </td>
-                        <td className="py-2.5 pr-4 font-bold">{sp.totalSurveys}</td>
-                        <td className="py-2.5 pr-4 text-emerald-700">{sp.verifiedSurveys}</td>
-                        <td className="py-2.5 pr-4 text-rose-700">{sp.flaggedSurveys}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+            <AnalyticsDashboard
+              districts={(manageData?.districts || []) as Array<{ id: string; name_en: string }>}
+              constituencies={
+                (manageData?.constituencies || []) as Array<{
+                  id: string;
+                  name_en: string;
+                  district_id?: string;
+                  ac_number?: number;
+                }>
+              }
+              mapData={mapData}
+              onUnauthorized={(status) => {
+                if (status === 401) router.push("/login");
+                else setTab("map");
+              }}
+            />
           </section>
         )}
 
@@ -2067,6 +1999,8 @@ export default function AdminDashboardPage() {
               </div>
             )}
           </section>
+        )}
+          </>
         )}
       </main>
 

@@ -546,6 +546,7 @@ export default function SurveyorPage() {
       />
 
       <main className="mx-auto max-w-3xl px-4 py-5 space-y-4">
+        <h1 className="sr-only">Field Surveyor Workspace</h1>
         {/* Connectivity & Fieldwork Control Card */}
         <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -874,11 +875,16 @@ export default function SurveyorPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700">
+                <label
+                  htmlFor="survey-village-ward"
+                  className="block text-xs font-semibold text-slate-700"
+                >
                   {t(lang, "villageWard")}
                 </label>
                 <input
+                  id="survey-village-ward"
                   type="text"
+                  required
                   value={villageOrWard}
                   onChange={(e) => setVillageOrWard(e.target.value)}
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
